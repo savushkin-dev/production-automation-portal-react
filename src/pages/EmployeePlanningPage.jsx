@@ -515,7 +515,7 @@ function EmployeePlanningPage() {
 
     // ── Рендер: По линиям ──
     const renderLinesView = () => (
-        <table className="border-collapse text-center w-full min-w-max">
+        <table className="border-separate border-spacing-0 text-center w-full min-w-max">
             <thead className="sticky top-0 z-20 bg-white">
             <tr>
                 <th rowSpan={2} className="sticky left-0 z-40 bg-white p-2 text-center border-r border-b border-gray-300 font-semibold text-sm text-gray-600 w-[120px] min-w-[120px]">
