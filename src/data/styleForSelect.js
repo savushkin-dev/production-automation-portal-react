@@ -260,4 +260,10 @@ export const CustomStyleMaterialSelect = {
         zIndex: 9999,
     }),
 
+    menu: (base) => ({
+        ...base,
+        zIndex: 99, // Очень высокий z-index
+
+    }),
+
 }
