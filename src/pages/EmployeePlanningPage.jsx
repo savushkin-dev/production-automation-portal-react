@@ -355,12 +355,7 @@ function BrigadeCell({lineId, dayIdx, shiftType, brigadeData}) {
     const isDay = shiftType === 'D';
 
     return (
-        <div
-            // ref={setNodeRef}
-            className={`flex flex-col p-[2px] rounded-md border min-h-[120px] transition-colors hover:bg-blue-800 hover:text-white
-               
-            `}
-        >
+        <div className={`flex flex-col p-[2px] rounded-md border min-h-[120px] transition-colors bg-stone-50 hover:bg-blue-800 hover:text-white`}>
             <div
                 className={`text-[11px] font-bold text-center mb-1 uppercase tracking-wider `}>
                 {brigade?.name || '—'} {isDay ? <i className="fa-solid fa-sun text-yellow-400"></i> : <i className="fa-solid fa-moon text-gray-500"></i>}
@@ -496,11 +491,11 @@ function EmployeePlanningPage() {
 
     // ── Рендер: По линиям ──
     const renderLinesView = () => (
-        <table className="border-separate border-spacing-0 text-center w-full min-w-max">
-            <thead className="sticky top-0 z-20 bg-white">
+        <table className="border-separate border-spacing-0 text-center w-full min-w-max ">
+            <thead className="sticky top-0 z-20 bg-white ">
             <tr>
                 <th rowSpan={2}
-                    className="sticky left-0 z-40 bg-white p-2 text-center border-r border-b border-gray-300 font-semibold text-sm text-gray-600 w-[120px] min-w-[120px]">
+                    className="sticky left-0 z-40 bg-white p-2 text-center border-r border-b font-semibold text-sm text-gray-600 w-[120px] min-w-[120px]">
                     Линия
                 </th>
                 {Array.from({length: DAYS_IN_MONTH}).map((_, i) => {
@@ -508,7 +503,7 @@ function EmployeePlanningPage() {
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
                     return (
                         <th key={i} colSpan={2}
-                            className={`p-1 border-r border-b border-gray-300 text-xs font-medium ${isWeekend ? 'bg-gray-100 text-gray-800' : 'bg-white text-gray-500'}`}>
+                            className={`p-1 border-r border-b text-xs font-medium ${isWeekend ? 'bg-gray-100 text-gray-800' : 'bg-white text-gray-500'}`}>
                             {i + 1}
                             <div className="text-[9px] font-normal opacity-60">
                                 {['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][date.getDay()]}
@@ -520,8 +515,8 @@ function EmployeePlanningPage() {
             <tr className="border">
                 {Array.from({length: DAYS_IN_MONTH}).map((_, i) => (
                     <React.Fragment key={i}>
-                        <th className="p-1 border-r border-b border-gray-300 text-[10px] font-medium bg-amber-50 text-blue-800 min-w-[100px] w-[100px]">Д</th>
-                        <th className="p-1 border-r border-b border-gray-300 text-[10px] font-medium bg-slate-100 text-indigo-800 min-w-[100px] w-[100px]">Н</th>
+                        <th className="p-1 border-r border-b-2 text-[10px] font-medium bg-amber-50 text-blue-800 min-w-[100px] w-[100px]">Д</th>
+                        <th className="p-1 border-r border-b-2 text-[10px] font-medium bg-slate-100 text-indigo-800 min-w-[100px] w-[100px]">Н</th>
                     </React.Fragment>
                 ))}
             </tr>
@@ -536,11 +531,11 @@ function EmployeePlanningPage() {
                         const dayData = planByLine[line.id][dayIdx];
                         return (
                             <React.Fragment key={dayIdx}>
-                                <td className="p-1  border-b border-gray-400 align-top min-w-[100px] w-[100px]">
+                                <td className="p-1  border-b-2 border-gray-400 align-top min-w-[100px] w-[100px]">
                                     <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="D"
                                                  brigadeData={dayData.D}/>
                                 </td>
-                                <td className="p-1 border-r border-b border-gray-400 align-top bg-gray-50/20 min-w-[100px] w-[100px]">
+                                <td className="p-1 border-r-2 border-b-2 border-gray-400 align-top bg-gray-50/20 min-w-[100px] w-[100px]">
                                     <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="N"
                                                  brigadeData={dayData.N}/>
                                 </td>
