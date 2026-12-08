@@ -29,9 +29,14 @@ export default class EmployeeService {
     // Мутации (все отвечают свежим RotationResponse)
     // ─────────────────────────────────────────────
 
-    /** Закрепить / открепить смену. Закреплённую нельзя переносить и удалять. */
-    static async setCrewShiftPinned(crewShiftId, pinned) {
-        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/pinned`, {pinned});
+    /** Поставить бригаду на пустой слот линии (409, если смена там уже есть). */
+    static async addCrewShift(request) {
+        return $apiEmployee.post(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts`, request);
+    }
+
+    /** Перенести смену / дать ей другую бригаду (409, если закреплена). */
+    static async moveCrewShift(crewShiftId, request) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}`, request);
     }
 
     /** Удалить смену (409, если закреплена). */
@@ -39,9 +44,9 @@ export default class EmployeeService {
         return $apiEmployee.delete(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}`);
     }
 
-    /** Перенести смену / дать ей другую бригаду (409, если закреплена). */
-    static async moveCrewShift(crewShiftId, request) {
-        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}`, request);
+    /** Закрепить / открепить смену. Закреплённую нельзя переносить и удалять. */
+    static async setCrewShiftPinned(crewShiftId, pinned) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/pinned`, {pinned});
     }
 
     /** Сотрудник работает эту смену (вернулся с отсутствия или подмена). */
@@ -158,7 +163,7 @@ export default class EmployeeService {
 
     /**
      * План «по сотрудникам»: plan[employeeId] = массив длиной в месяц.
-     * В ячейке — значение бэкенда: "DAY"/"NIGHT", код отсутствия ("Б","О","А","ож") или "".
+     * В ячейке — значение бэкенда: "DAY"/"NIGHT", код отсутствия ("Б","ОТ","О","А","ож") или "".
      */
     static parseEmployeePlan(json) {
         const n = EmployeeService.daysInMonth(json.month);
@@ -214,7 +219,7 @@ export default class EmployeeService {
         }));
     }
 
-    /** Индекс «сотрудник → день → id смены»: plan[empId][dayIdx] = crewShiftId */
+    /** Индекс «сотрудник → день → id смены»: map[empId][dayIdx] = crewShiftId */
     static parseEmployeeShiftIndex(json) {
         const map = {};
         (json.crewShifts || []).forEach(cs => {
@@ -226,5 +231,4 @@ export default class EmployeeService {
         });
         return map;
     }
-
 }

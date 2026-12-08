@@ -8,11 +8,12 @@ import moment from 'moment';
 import 'moment/locale/ru';
 
 import {BlueButton} from "../components/reportsConstruct/buttons/BlueButton";
-import {CustomStyleMaterialSelect} from "../data/styleForSelect";
+import {CustomStyle, CustomStyleMaterialSelect} from "../data/styleForSelect";
 import Select from "react-select";
 import EmployeeService from "../services/EmployeeService";
 import {Context} from "../index";
 import {useNavigate} from "react-router-dom";
+import {GrayButton} from "../components/scheduler/buttons/GrayButton";
 
 // ─────────────────────────────────────────────
 // Хук drag-to-scroll
@@ -104,6 +105,8 @@ const getShiftTypes = (shifts) => {
     return types;
 };
 
+const typeLabel = (type) => type === 'DAY' ? 'Дневная' : type === 'NIGHT' ? 'Ночная' : type;
+
 const initialsOf = (fullName) => (fullName || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 // ─────────────────────────────────────────────
@@ -148,7 +151,7 @@ function ShiftCell({cellData, shiftType, selected, violation, onClick}) {
             <button
                 onClick={onClick}
                 className="w-full h-[32px] rounded border border-dashed border-gray-300 text-[11px] text-gray-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors flex items-center justify-center gap-1"
-                title="Нет бригады — нажмите, чтобы открыть подробности"
+                title="Нет бригады. Нажмите, чтобы поставить."
             >
                 <i className="fa-solid fa-plus text-[8px]"></i> {isDay ? 'Д' : 'Н'}
             </button>
@@ -201,7 +204,7 @@ function EmployeeDayCell({code, prevCode, shiftTypes, selected, violation, onCli
         const t = SHIFT_TYPE_STYLES[code];
         label = t ? t.code : code;
         color = t ? t.color : 'bg-gray-50 text-gray-500 border-gray-200';
-    }  else {
+    } else {
         label = 'В';
         color = 'bg-slate-50 text-slate-400 border-slate-200';
     }
@@ -221,6 +224,78 @@ function EmployeeDayCell({code, prevCode, shiftTypes, selected, violation, onCli
 }
 
 // ─────────────────────────────────────────────
+// Модалка: поставить бригаду на пустой слот
+// ─────────────────────────────────────────────
+function AssignCrewModal({slot, month, shifts, lines, brigades, planByLine, busy, value, onChange, onClose, onAssign}) {
+    if (!slot) return null;
+
+    const shiftInfo = (shifts || []).find(s => s.type === slot.type);
+    const timeLabel = shiftInfo ? `${shiftInfo.start.slice(0, 5)}–${shiftInfo.end.slice(0, 5)}` : '';
+    const dateLabel = moment(`${month}-${String(slot.dayIdx + 1).padStart(2, '0')}`).format('DD.MM.YYYY');
+    const line = lines.find(l => l.id === slot.lineId);
+
+    // Кем занят этот слот (день + тип смены) на каждой линии — для подписи «(работает: …)»
+    const busyByLine = {};
+    lines.forEach(l => {
+        const crewId = planByLine[l.id]?.[slot.dayIdx]?.[slot.type]?.crewId;
+        if (crewId) busyByLine[crewId] = l.name;
+    });
+
+    const options = [
+        {
+            label: 'Бригады линии',
+            options: brigades.filter(b => b.lineId === slot.lineId)
+                .map(b => ({value: b.id, label: b.name})),
+        },
+        {
+            label: 'Другие линии',
+            options: brigades.filter(b => b.lineId !== slot.lineId)
+                .map(b => ({
+                    value: b.id,
+                    label: busyByLine[b.id] ? `${b.name} (работает: ${busyByLine[b.id]})` : b.name,
+                })),
+        },
+    ];
+
+    const allOptions = options.flatMap(g => g.options);
+    const selected = allOptions.find(o => o.value === value) || null;
+
+    return (
+        <div className="fixed inset-0 bg-gray-900/30 z-[300] flex items-center justify-center">
+            <div className="bg-white rounded-xl shadow-2xl w-[460px] p-5" data-no-drag-scroll>
+                <div className="flex items-start justify-between">
+                    <div className="text-lg font-semibold">Поставить бригаду</div>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-700 p-1">
+                        <i className="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <div className="mt-3 text-sm text-gray-600">
+                    {line ? line.name : slot.lineId}, {dateLabel}, {typeLabel(slot.type)} {timeLabel && ` ${timeLabel}`}
+                </div>
+
+                <div className="mt-4 text-xs text-gray-500">Бригада</div>
+                <Select
+                    className="mt-1 text-sm"
+                    placeholder="Выберите бригаду..."
+                    value={selected}
+                    onChange={(o) => onChange(o ? o.value : null)}
+                    options={options}
+                    styles={CustomStyle}
+                    isSearchable={true}
+                    noOptionsMessage={() => "Ничего не найдено"}
+                />
+
+                <div className="mt-4 flex justify-end gap-2">
+                    <GrayButton onClick={onClose} text={"Отмена"}/>
+                    <BlueButton disabled={busy || !value} onClick={onAssign} text={"Добавить"}/>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ─────────────────────────────────────────────
 // Панель: подробности смены
 // ─────────────────────────────────────────────
 function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, brigades, employeesById, busy,
@@ -233,7 +308,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
     const shiftInfo = (shifts || []).find(s => s.type === shiftType);
     const dateStr = `${month}-${String(dayIdx + 1).padStart(2, '0')}`;
     const dateLabel = moment(dateStr).format('DD.MM.YYYY, dd');
-    const label = shiftType === 'DAY' ? 'Дневная' : shiftType === 'NIGHT' ? 'Ночная' : shiftType;
+    const label = typeLabel(shiftType);
     const timeLabel = shiftInfo ? `${shiftInfo.start.slice(0, 5)}–${shiftInfo.end.slice(0, 5)}` : '';
 
     const crew = brigades.find(b => b.id === cellData.crewId);
@@ -288,7 +363,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                         value={newCrewId ? {value: newCrewId, label: (brigades.find(b => b.id === newCrewId) || {}).name} : null}
                         onChange={(o) => setNewCrewId(o ? o.value : null)}
                         options={brigades.map(b => ({value: b.id, label: b.name}))}
-                        styles={CustomStyleMaterialSelect}
+                        styles={CustomStyle}
                         isSearchable={true}
                         noOptionsMessage={() => "Ничего не найдено"}
                     />
@@ -347,7 +422,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                                     if (o) onReplaceEmployee(emp.id, o.value);
                                 }}
                                 options={candidates.map(c => ({value: c.id, label: c.fullName}))}
-                                styles={CustomStyleMaterialSelect}
+                                styles={CustomStyle}
                                 isSearchable={true}
                                 noOptionsMessage={() => "Нет кандидатов"}
                             />
@@ -462,7 +537,7 @@ function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
                         value={newCrewId ? {value: newCrewId, label: (brigades.find(b => b.id === newCrewId) || {}).name} : null}
                         onChange={(o) => setNewCrewId(o ? o.value : null)}
                         options={brigades.map(b => ({value: b.id, label: b.name}))}
-                        styles={CustomStyleMaterialSelect}
+                        styles={CustomStyle}
                         isSearchable={true}
                         noOptionsMessage={() => "Ничего не найдено"}
                     />
@@ -536,6 +611,10 @@ function EmployeePlanningPage() {
     const [selectedShift, setSelectedShift] = useState(null);
     const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
     const [violationCursor, setViolationCursor] = useState(-1);
+
+    // Назначение бригады на пустой слот
+    const [assignSlot, setAssignSlot] = useState(null);   // {lineId, dayIdx, type}
+    const [assignCrewId, setAssignCrewId] = useState(null);
 
     const {ref: scrollRef, onMouseDown: onScrollMouseDown, onClickCapture: onScrollClickCapture} = useDragScroll();
 
@@ -619,6 +698,36 @@ function EmployeePlanningPage() {
     }
 
     const dateOfDay = (dayIdx) => `${selectedMonth}-${String(dayIdx + 1).padStart(2, '0')}`;
+
+    /** Клик по пустому слоту: открыть модалку «Поставить бригаду» */
+    const openAssign = (lineId, dayIdx, type) => {
+        setSelectedShift(null);
+        setSelectedEmployeeId(null);
+        // По умолчанию — первая свободная бригада этой линии
+        const lineCrews = brigades.filter(b => b.lineId === lineId);
+        const busyIds = lines
+            .map(l => planByLine[l.id]?.[dayIdx]?.[type]?.crewId)
+            .filter(Boolean);
+        const free = lineCrews.find(b => !busyIds.includes(b.id));
+        setAssignCrewId(free ? free.id : (lineCrews[0] ? lineCrews[0].id : null));
+        setAssignSlot({lineId, dayIdx, type});
+    };
+
+    const handleAssign = () => {
+        if (!assignSlot || !assignCrewId) return;
+        const slot = assignSlot;
+        const crewId = assignCrewId;
+        setAssignSlot(null);
+        runMutation(
+            () => EmployeeService.addCrewShift({
+                date: dateOfDay(slot.dayIdx),
+                type: slot.type,
+                lineId: slot.lineId,
+                crewId,
+            }),
+            "Бригада поставлена на смену"
+        );
+    };
 
     const handleTogglePinned = () => runMutation(
         () => EmployeeService.setCrewShiftPinned(selectedShiftLineCell.id, !selectedShiftLineCell.pinned),
@@ -774,7 +883,7 @@ function EmployeePlanningPage() {
                         return (
                             <span key={s.type} className="flex items-center gap-1.5">
                                 <span className={`w-3 h-3 rounded-full ${st.dot || 'bg-gray-400'}`}></span>
-                                {s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
+                                {typeLabel(s.type)} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
                             </span>
                         );
                     })}
@@ -794,7 +903,7 @@ function EmployeePlanningPage() {
                         нет бригады
                     </span>
                     <span className="ml-auto text-gray-400">
-                        Нажмите на смену — подробности. Клик по бейджу нарушений — подсветка ячейки.
+                        Нажмите на смену — подробности. Клик по пустому слоту — поставить бригаду.
                     </span>
                 </div>
             );
@@ -806,7 +915,7 @@ function EmployeePlanningPage() {
                     return (
                         <span key={s.type} className="flex items-center gap-1.5">
                             <span className={`px-1.5 py-0.5 rounded border font-semibold ${st.color || 'bg-gray-50 border-gray-200'}`}>{st.code}</span>
-                            {s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
+                            {typeLabel(s.type)} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
                         </span>
                     );
                 })}
@@ -908,14 +1017,18 @@ function EmployeePlanningPage() {
                                         shiftType="DAY"
                                         violation={!!(dayData.DAY && warningShiftIds.has(dayData.DAY.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'DAY'}
-                                        onClick={() => selectShift(line.id, dayIdx, 'DAY')}
+                                        onClick={() => dayData.DAY
+                                            ? selectShift(line.id, dayIdx, 'DAY')
+                                            : openAssign(line.id, dayIdx, 'DAY')}
                                     />
                                     <ShiftCell
                                         cellData={dayData.NIGHT}
                                         shiftType="NIGHT"
                                         violation={!!(dayData.NIGHT && warningShiftIds.has(dayData.NIGHT.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'NIGHT'}
-                                        onClick={() => selectShift(line.id, dayIdx, 'NIGHT')}
+                                        onClick={() => dayData.NIGHT
+                                            ? selectShift(line.id, dayIdx, 'NIGHT')
+                                            : openAssign(line.id, dayIdx, 'NIGHT')}
                                     />
                                 </div>
                             </td>
@@ -1137,6 +1250,21 @@ function EmployeePlanningPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Модалка: поставить бригаду на пустой слот */}
+            <AssignCrewModal
+                slot={assignSlot}
+                month={selectedMonth}
+                shifts={shifts}
+                lines={lines}
+                brigades={brigades}
+                planByLine={planByLine}
+                busy={loading.isLoading}
+                value={assignCrewId}
+                onChange={setAssignCrewId}
+                onClose={() => setAssignSlot(null)}
+                onAssign={handleAssign}
+            />
 
             {loading.isLoading && (
                 <div className="fixed inset-0 bg-gray-900/40 z-[200] flex items-center justify-center">
