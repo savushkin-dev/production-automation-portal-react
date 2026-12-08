@@ -6,8 +6,8 @@ import {observer} from 'mobx-react-lite';
 import {ModalNotify} from "../components/modal/ModalNotify";
 import {useNavigate} from "react-router-dom";
 import {Context} from "../index";
-import moment from 'moment'; // Если у вас уже есть moment, используйте его
-import 'moment/locale/ru'; // Для русских названий месяцев
+import moment from 'moment';
+import 'moment/locale/ru';
 
 import {
     DndContext,
@@ -24,6 +24,7 @@ import {BlueButton} from "../components/reportsConstruct/buttons/BlueButton";
 import AsyncSelect from "react-select/async";
 import {CustomStyle, CustomStyleMaterialSelect, CustomStyleWithoutRounded} from "../data/styleForSelect";
 import Select from "react-select";
+import EmployeeService from "../services/EmployeeService";
 
 // ─────────────────────────────────────────────
 // Хук drag-to-scroll
@@ -82,204 +83,61 @@ function useDragScroll() {
 }
 
 // ─────────────────────────────────────────────
-// Справочники и данные
+// Справочники
 // ─────────────────────────────────────────────
-const DAYS_IN_MONTH = 31;
-
-const SHIFT_TYPES = {
-    D: { code: 'Д', label: 'Дневная', color: 'bg-yellow-100 text-yellow-700 border-yellow-400' },
-    N: { code: 'Н', label: 'Ночная', color: 'bg-zinc-200 text-zinc-700 border-zinc-400' },
-    V: { code: 'В', label: 'Выходной', color: 'bg-slate-50 text-slate-400 border-slate-200' },
-    B: { code: 'Б', label: 'Больничный', color: 'bg-rose-100 text-rose-700 border-rose-300' },
-    K: { code: 'К', label: 'Командировка', color: 'bg-orange-200 text-orange-700 border-orange-400' },
+// Ключи = значения бэкенда: crewShifts.type ("DAY"/"NIGHT") и absences.code ("Б","О","А","ож")
+// Внешний вид и время смен подтягиваются из ответа бэкенда (shifts) в getShiftTypes.
+const SHIFT_TYPE_STYLES = {
+    DAY: {code: 'Д', color: 'bg-yellow-100 text-yellow-700 border-yellow-400'},
+    NIGHT: {code: 'Н', color: 'bg-zinc-200 text-zinc-700 border-zinc-400'},
+    'Б': {code: 'Б', color: 'bg-rose-100 text-rose-700 border-rose-300'},
+    'О': {code: 'О', color: 'bg-sky-100 text-sky-700 border-sky-300'},
+    'А': {code: 'А', color: 'bg-amber-100 text-amber-700 border-amber-300'},
+    'ож': {code: 'ож', color: 'bg-indigo-100 text-indigo-700 border-indigo-300'},
 };
 
-const BRIGADES = [
-    {
-        id: 'b1',
-        name: 'Бригада 1',
-        employees: [
-            {id: 'e1-1', name: 'Иванов И.И.', brigadeId: 'b1'},
-            {id: 'e1-2', name: 'Петров П.П.', brigadeId: 'b1'},
-            {id: 'e1-3', name: 'Сидоров С.С.', brigadeId: 'b1'},
-            {id: 'e1-4', name: 'Кузнецов К.К.', brigadeId: 'b1'},
-            {id: 'e1-5', name: 'Смирнов С.С.', brigadeId: 'b1'},
-        ]
-    },
-    {
-        id: 'b2',
-        name: 'Бригада 2',
-        employees: [
-            {id: 'e2-1', name: 'Попов П.П.', brigadeId: 'b2'},
-            {id: 'e2-2', name: 'Васильев В.В.', brigadeId: 'b2'},
-            {id: 'e2-3', name: 'Соколов С.С.', brigadeId: 'b2'},
-            {id: 'e2-4', name: 'Михайлов М.М.', brigadeId: 'b2'},
-            {id: 'e2-5', name: 'Новиков Н.Н.', brigadeId: 'b2'},
-        ]
-    },
-    {
-        id: 'b3',
-        name: 'Бригада 3',
-        employees: [
-            {id: 'e3-1', name: 'Фёдоров Ф.Ф.', brigadeId: 'b3'},
-            {id: 'e3-2', name: 'Морозов М.М.', brigadeId: 'b3'},
-            {id: 'e3-3', name: 'Волков В.В.', brigadeId: 'b3'},
-            {id: 'e3-4', name: 'Алексеев А.А.', brigadeId: 'b3'},
-            {id: 'e3-5', name: 'Лебедев Л.Л.', brigadeId: 'b3'},
-        ]
-    },
-    {
-        id: 'b4',
-        name: 'Бригада 4',
-        employees: [
-            {id: 'e4-1', name: 'Семёнов С.С.', brigadeId: 'b4'},
-            {id: 'e4-2', name: 'Егоров Е.Е.', brigadeId: 'b4'},
-            {id: 'e4-3', name: 'Павлов П.П.', brigadeId: 'b4'},
-            {id: 'e4-4', name: 'Козлов К.К.', brigadeId: 'b4'},
-            {id: 'e4-5', name: 'Степанов С.С.', brigadeId: 'b4'},
-        ]
-    },
-    {
-        id: 'b5',
-        name: 'Бригада 5',
-        employees: [
-            {id: 'e5-1', name: 'Николаев Н.Н.', brigadeId: 'b5'},
-            {id: 'e5-2', name: 'Орлов О.О.', brigadeId: 'b5'},
-            {id: 'e5-3', name: 'Андреев А.А.', brigadeId: 'b5'},
-            {id: 'e5-4', name: 'Макаров М.М.', brigadeId: 'b5'},
-            {id: 'e5-5', name: 'Никитин Н.Н.', brigadeId: 'b5'},
-        ]
-    },
-    {
-        id: 'b6',
-        name: 'Бригада 6',
-        employees: [
-            {id: 'e6-1', name: 'Захаров З.З.', brigadeId: 'b6'},
-            {id: 'e6-2', name: 'Зайцев З.З.', brigadeId: 'b6'},
-            {id: 'e6-3', name: 'Соловьёв С.С.', brigadeId: 'b6'},
-            {id: 'e6-4', name: 'Борисов Б.Б.', brigadeId: 'b6'},
-            {id: 'e6-5', name: 'Яковлев Я.Я.', brigadeId: 'b6'},
-        ]
-    },
-    {
-        id: 'b7',
-        name: 'Бригада 7',
-        employees: [
-            {id: 'e7-1', name: 'Григорьев Г.Г.', brigadeId: 'b7'},
-            {id: 'e7-2', name: 'Романов Р.Р.', brigadeId: 'b7'},
-            {id: 'e7-3', name: 'Воробьёв В.В.', brigadeId: 'b7'},
-            {id: 'e7-4', name: 'Сергеев С.С.', brigadeId: 'b7'},
-            {id: 'e7-5', name: 'Кузьмин К.К.', brigadeId: 'b7'},
-        ]
-    },
-    {
-        id: 'b8',
-        name: 'Бригада 8',
-        employees: [
-            {id: 'e8-1', name: 'Фролов Ф.Ф.', brigadeId: 'b8'},
-            {id: 'e8-2', name: 'Александров А.А.', brigadeId: 'b8'},
-            {id: 'e8-3', name: 'Дмитриев Д.Д.', brigadeId: 'b8'},
-            {id: 'e8-4', name: 'Королёв К.К.', brigadeId: 'b8'},
-            {id: 'e8-5', name: 'Гусев Г.Г.', brigadeId: 'b8'},
-        ]
-    },
-    {
-        id: 'b9',
-        name: 'Бригада 9',
-        employees: [
-            {id: 'e9-1', name: 'Киселёв К.К.', brigadeId: 'b9'},
-            {id: 'e9-2', name: 'Ильин И.И.', brigadeId: 'b9'},
-            {id: 'e9-3', name: 'Максимов М.М.', brigadeId: 'b9'},
-            {id: 'e9-4', name: 'Поляков П.П.', brigadeId: 'b9'},
-            {id: 'e9-5', name: 'Сорокин С.С.', brigadeId: 'b9'},
-        ]
-    },
-    {
-        id: 'b10',
-        name: 'Бригада 10',
-        employees: [
-            {id: 'e10-1', name: 'Виноградов В.В.', brigadeId: 'b10'},
-            {id: 'e10-2', name: 'Ковалёв К.К.', brigadeId: 'b10'},
-            {id: 'e10-3', name: 'Белов Б.Б.', brigadeId: 'b10'},
-            {id: 'e10-4', name: 'Медведев М.М.', brigadeId: 'b10'},
-            {id: 'e10-5', name: 'Антонов А.А.', brigadeId: 'b10'},
-        ]
-    },
-];
+const ABSENCE_LABELS = {
+    'Б': 'Больничный',
+    'О': 'Отпуск',
+    'А': 'Неявка',
+    'ож': 'Отпуск по уходу за ребёнком',
+};
 
-const ALL_EMPLOYEES = BRIGADES.flatMap(b => b.employees);
-const getEmpById = (id) => ALL_EMPLOYEES.find(e => e.id === id);
-
-const LINES = [
-    {id: 'l1', name: 'Линия 1'},
-    {id: 'l2', name: 'Линия 2'},
-    {id: 'l3', name: 'Линия 3'},
-    {id: 'l4', name: 'Линия 4'},
-    {id: 'l5', name: 'Линия 5'},
-    {id: 'l6', name: 'Линия 6'},
-    {id: 'l7', name: 'Линия 7'},
-    {id: 'l8', name: 'Линия 8'},
-];
-
-const generateLinePlan = () => {
-    const plan = {};
-    LINES.forEach((line, lineIdx) => {
-        plan[line.id] = [];
-        for (let i = 0; i < DAYS_IN_MONTH; i++) {
-            const dayBrigade = BRIGADES[(i + lineIdx) % 10];
-            const nightBrigade = BRIGADES[(i + lineIdx + 5) % 10];
-            plan[line.id].push({
-                D: {brigadeId: dayBrigade.id, employees: dayBrigade.employees.map(e => e.id)},
-                N: {brigadeId: nightBrigade.id, employees: nightBrigade.employees.map(e => e.id)}
-            });
+/**
+ * Легенда смен из ответа бэкенда: [{type, start, end, sng, hours}]
+ * → {DAY: {code, label, color}, NIGHT: {...}, 'Б': {...}, ...}
+ */
+const getShiftTypes = (shifts) => {
+    const types = {};
+    (shifts || []).forEach(s => {
+        const style = SHIFT_TYPE_STYLES[s.type] || {code: s.type, color: 'bg-gray-100 text-gray-700 border-gray-300'};
+        types[s.type] = {
+            ...style,
+            label: `${s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} ${s.start ? s.start.slice(0, 5) : ''}–${s.end ? s.end.slice(0, 5) : ''}`,
+        };
+    });
+    Object.keys(ABSENCE_LABELS).forEach(code => {
+        if (!types[code]) {
+            const style = SHIFT_TYPE_STYLES[code];
+            types[code] = {...style, label: ABSENCE_LABELS[code]};
         }
     });
-    return plan;
+    return types;
 };
-
-const generateEmployeePlan = () => {
-    const empPlan = {};
-
-    ALL_EMPLOYEES.forEach((emp, index) => {
-        empPlan[emp.id] = [];
-        for (let day = 0; day < DAYS_IN_MONTH; day++) {
-            // Хитрая формула для цикличного графика (2 работает, 2 отдыхает)
-            const cycle = (day + index) % 4;
-
-            // Раз в 13 дней кто-то может заболеть
-            const isSick = (day + index * 5) % 13 === 0;
-
-            if (isSick) {
-                empPlan[emp.id].push('B');
-            } else if (cycle === 0 || cycle === 1) {
-                // В рабочие дни чередуем дневные и ночные смены (зависит от бригады)
-                empPlan[emp.id].push(index % 2 === 0 ? 'D' : 'N');
-            } else {
-                empPlan[emp.id].push('V'); // Выходной
-            }
-        }
-    });
-
-    return empPlan;
-};
-
-
 
 // ─────────────────────────────────────────────
 // Генерация опций для выбора месяца
 // ─────────────────────────────────────────────
-const generateMonthOptionsGrouped = (startYear = 2025, endYear = 2026) => {
+const generateMonthOptionsGrouped = (startYear = 2025, endYear = 2027) => {
     const groupedOptions = [];
     for (let year = startYear; year <= endYear; year++) {
         const yearOptions = [];
         for (let month = 0; month < 12; month++) {
-            const date = moment({ year, month });
+            const date = moment({year, month});
             yearOptions.push({
                 value: date.format('YYYY-MM'),
-                // Сохраняем полное название для выбранного значения
-                label: date.format('MMMM YYYY'), // "Октябрь 2026"
-                // Можно добавить короткое название для списка, если нужно
-                shortLabel: date.format('MMMM'), // "Октябрь"
+                label: date.format('MMMM YYYY'),
+                shortLabel: date.format('MMMM'),
             });
         }
         groupedOptions.push({
@@ -290,9 +148,8 @@ const generateMonthOptionsGrouped = (startYear = 2025, endYear = 2026) => {
     return groupedOptions;
 };
 
-const MONTH_OPTIONS_GROUPED = generateMonthOptionsGrouped(2025, 2026);
+const MONTH_OPTIONS_GROUPED = generateMonthOptionsGrouped(2025, 2027);
 
-// Функция для поиска выбранного объекта в сгруппированном массиве
 const findSelectedMonth = (groupedOptions, selectedValue) => {
     for (const group of groupedOptions) {
         const found = group.options.find(opt => opt.value === selectedValue);
@@ -300,8 +157,6 @@ const findSelectedMonth = (groupedOptions, selectedValue) => {
     }
     return null;
 };
-
-
 
 // ─────────────────────────────────────────────
 // Компоненты Drag-and-Drop
@@ -323,14 +178,12 @@ function DraggableEmployee({employee, sourceInfo, isOverlay = false}) {
         <div
             ref={setNodeRef}
             style={style}
-
-
             className={`w-full px-1 py-[2px] mb-[2px] text-[12px] font-medium leading-tight rounded bg-white border border-gray-300 shadow-sm cursor-grab active:cursor-grabbing truncate
                 ${isOverlay ? 'ring-2 ring-blue-400 shadow-lg scale-105 z-50' : ''}`}
-            title={employee.name}
+            title={employee.fullName}
         >
             <div>
-                {employee.name}
+                {employee.fullName}
             </div>
 
             <div></div>
@@ -338,31 +191,26 @@ function DraggableEmployee({employee, sourceInfo, isOverlay = false}) {
     );
 }
 
-function EmptySlot({lineId, dayIdx, shiftType, slotIdx, brigadeId}) {
-
+function EmptySlot({lineId, dayIdx, shiftType, slotIdx, crewId}) {
     return (
         <div
-            // ref={setNodeRef}
-            className={`w-full h-[18px] mb-[2px] rounded border border-dashed transition-colors
-                `}
+            className={`w-full h-[18px] mb-[2px] rounded border border-dashed transition-colors`}
         />
     );
 }
 
-function BrigadeCell({lineId, dayIdx, shiftType, brigadeData}) {
-    const brigade = BRIGADES.find(b => b.id === brigadeData.brigadeId);
-
-    const isDay = shiftType === 'D';
+function BrigadeCell({lineId, dayIdx, shiftType, cellData, employeesById}) {
+    const isDay = shiftType === 'DAY';
+    const crewName = cellData?.crewName || '—';
 
     return (
         <div className={`flex flex-col p-[2px] rounded-md border min-h-[120px] transition-colors bg-stone-50 hover:bg-blue-800 hover:text-white`}>
-            <div
-                className={`text-[11px] font-bold text-center mb-1 uppercase tracking-wider `}>
-                {brigade?.name || '—'} {isDay ? <i className="fa-solid fa-sun text-yellow-400"></i> : <i className="fa-solid fa-moon text-gray-500"></i>}
+            <div className={`text-[11px] font-bold text-center mb-1 uppercase tracking-wider`}>
+                {crewName} {isDay ? <i className="fa-solid fa-sun text-yellow-400"></i> : <i className="fa-solid fa-moon text-gray-500"></i>}
             </div>
             <div className="flex flex-col gap-0.5 flex-1 text-black">
-                {brigadeData.employees.map((empId, idx) => {
-                    const emp = empId ? getEmpById(empId) : null;
+                {(cellData?.employeeIds || []).map((empId, idx) => {
+                    const emp = employeesById[empId];
                     return emp ? (
                         <DraggableEmployee
                             key={empId}
@@ -376,16 +224,19 @@ function BrigadeCell({lineId, dayIdx, shiftType, brigadeData}) {
                             dayIdx={dayIdx}
                             shiftType={shiftType}
                             slotIdx={idx}
-                            brigadeId={brigadeData.brigadeId}
+                            crewId={cellData?.crewId}
                         />
                     );
                 })}
+                {!cellData?.employeeIds?.length && (
+                    <div className="text-[10px] text-gray-400 text-center py-2">нет смены</div>
+                )}
             </div>
         </div>
     );
 }
 
-function DraggableShift({shiftCode, empId, dayIdx, isOverlay = false}) {
+function DraggableShift({shiftCode, empId, dayIdx, shiftTypes, isOverlay = false}) {
     const {attributes, listeners, setNodeRef, transform, isDragging} = useDraggable({
         id: `drag-shift-${empId}-${dayIdx}`,
         data: {empId, dayIdx, shiftCode, type: 'shift-cell'},
@@ -397,14 +248,12 @@ function DraggableShift({shiftCode, empId, dayIdx, isOverlay = false}) {
         zIndex: isDragging ? 50 : 1,
     };
 
-    const shift = SHIFT_TYPES[shiftCode] || {code: '', color: 'bg-gray-50 border-gray-100'};
+    const shift = shiftTypes[shiftCode] || {code: '?', color: 'bg-gray-50 border-gray-100'};
 
     return (
         <div
             ref={setNodeRef}
             style={style}
-
-
             className={`w-full h-full min-h-[24px] flex items-center justify-center font-semibold text-[11px] border rounded cursor-grab active:cursor-grabbing select-none ${shift.color}`}
         >
             {shift.code}
@@ -412,18 +261,14 @@ function DraggableShift({shiftCode, empId, dayIdx, isOverlay = false}) {
     );
 }
 
-function EmployeeShiftCell({empId, dayIdx, shiftCode, onContextMenu}) {
-
-
+function EmployeeShiftCell({empId, dayIdx, shiftCode, shiftTypes, onContextMenu}) {
     return (
         <div
-
             onContextMenu={(e) => onContextMenu(e, empId, dayIdx)}
-            className={`w-full h-full p-0.5 border-r border-b border-gray-200 transition-colors
-             `}
+            className={`w-full h-full p-0.5 border-r border-b border-gray-200 transition-colors`}
         >
             {shiftCode ? (
-                <DraggableShift shiftCode={shiftCode} empId={empId} dayIdx={dayIdx}/>
+                <DraggableShift shiftCode={shiftCode} empId={empId} dayIdx={dayIdx} shiftTypes={shiftTypes}/>
             ) : (
                 <div className="w-full h-full min-h-[24px] flex items-center justify-center text-gray-300">—</div>
             )}
@@ -441,10 +286,20 @@ function EmployeePlanningPage() {
 
     const [isModalError, setIsModalError] = useState(false);
     const [isModalNotify, setIsModalNotify] = useState(false);
+    const [modalMessage, setModalMessage] = useState("");
     const [viewMode, setViewMode] = useState('lines');
 
-    const [planByLine, setPlanByLine] = useState(() => generateLinePlan());
-    const [planByEmp, setPlanByEmp] = useState(() => generateEmployeePlan());
+    const [loading, setLoading] = useState({isLoading: false, message: "Загрузка..."});
+
+    const [isInitLoading, setIsInitLoading] = useState(false);
+
+    const [lines, setLines] = useState([]);
+    const [brigades, setBrigades] = useState([]);
+    const [employeesById, setEmployeesById] = useState({});
+    const [shifts, setShifts] = useState([]);
+    const [planByLine, setPlanByLine] = useState({});
+    const [planByEmp, setPlanByEmp] = useState({});
+    const [warnings, setWarnings] = useState([]);
 
     const [activeDragData, setActiveDragData] = useState(null);
     const [contextMenu, setContextMenu] = useState({visible: false, x: 0, y: 0, empId: null, dayIdx: null});
@@ -458,32 +313,95 @@ function EmployeePlanningPage() {
 
     const [hoverCell, setHoverCell] = useState({row: null, col: null});
 
-    const [selectedMonth, setSelectedMonth] = useState(moment().format('YYYY-MM')); // Текущий месяц
+    const [selectedMonth, setSelectedMonth] = useState(null);
+
+    const allEmployees = brigades.flatMap(b => b.employees);
+    const daysInMonth = selectedMonth ? EmployeeService.daysInMonth(selectedMonth) : 31;
+    const shiftTypes = getShiftTypes(shifts);
 
     useEffect(() => {
-        console.log("======================")
-        console.log(planByLine)
-        console.log(planByEmp)
-    }, [planByLine, planByEmp]);
+        loadSchedule();
+    }, []);
 
+    async function loadSchedule(showLoading = true) {
+        if (showLoading) setLoading({isLoading: true, message: "Загрузка графика бригад..."});
+        try {
+            const [scheduleRes, rotationRes] = await Promise.all([
+                EmployeeService.getSchedule(),
+                EmployeeService.getRotation(),
+            ]);
+            const schedule = scheduleRes.data;
+
+            setSelectedMonth(schedule.month);
+            setLines(EmployeeService.parseLines(schedule));
+            setBrigades(EmployeeService.parseBrigades(schedule));
+            setEmployeesById(EmployeeService.parseEmployeeMap(schedule));
+            setShifts(EmployeeService.parseShifts(schedule));
+            setPlanByLine(EmployeeService.parseLinePlan(schedule));
+            setPlanByEmp(EmployeeService.parseEmployeePlan(schedule));
+            setWarnings(rotationRes.data.warnings || []);
+        } catch (e) {
+            setModalMessage(e.response?.data?.message || e.message || "Не удалось загрузить график");
+            setIsModalError(true);
+        } finally {
+            if (showLoading) setLoading({isLoading: false, message: ""});
+        }
+    }
+
+    async function handleInit() {
+        if (!selectedMonth) {
+            setModalMessage("Сначала выберите месяц в списке");
+            setIsModalError(true);
+            return;
+        }
+        setIsInitLoading(true);
+        setLoading({isLoading: true, message: "Формируем график на " + selectedMonth + "..."});
+        try {
+            await EmployeeService.init(selectedMonth, true);
+            await loadSchedule(false);
+            setModalMessage("График на " + selectedMonth + " сформирован");
+            setIsModalNotify(true);
+        } catch (e) {
+            setModalMessage(e.response?.data?.message || e.message || "Не удалось сформировать график");
+            setIsModalError(true);
+        } finally {
+            setLoading({isLoading: false, message: ""});
+            setIsInitLoading(false);
+        }
+    }
+
+    async function handleChangeMonth(monthValue) {
+        if (!monthValue || monthValue === selectedMonth) return;
+        setLoading({isLoading: true, message: "Формируем график на месяц..."});
+        try {
+            await EmployeeService.init(monthValue, true);
+            await loadSchedule(false);
+        } catch (e) {
+            setModalMessage(e.response?.data?.message || e.message || "Не удалось сформировать график");
+            setIsModalError(true);
+        } finally {
+            setLoading({isLoading: false, message: ""});
+        }
+    }
 
     const handleContextMenu = (e, empId, dayIdx) => {
         e.preventDefault();
         setContextMenu({visible: true, x: e.clientX, y: e.clientY, empId, dayIdx});
     };
 
-    const setShiftManually = (shiftCode) => {
+    // В план кладётся значение бэкенда как есть: "DAY", "NIGHT", код отсутствия или ''
+    const setShiftManually = (value) => {
         if (!contextMenu.empId) return;
         setPlanByEmp(prev => {
             const newPlan = {...prev};
             newPlan[contextMenu.empId] = [...newPlan[contextMenu.empId]];
-            newPlan[contextMenu.empId][contextMenu.dayIdx] = shiftCode;
+            newPlan[contextMenu.empId][contextMenu.dayIdx] = value;
             return newPlan;
         });
         setContextMenu({...contextMenu, visible: false});
     };
 
-    React.useEffect(() => {
+    useEffect(() => {
         const close = () => setContextMenu(prev => ({...prev, visible: false}));
         document.addEventListener('click', close);
         return () => document.removeEventListener('click', close);
@@ -491,15 +409,16 @@ function EmployeePlanningPage() {
 
     // ── Рендер: По линиям ──
     const renderLinesView = () => (
-        <table className="border-separate border-spacing-0 text-center w-full min-w-max ">
-            <thead className="sticky top-0 z-20 bg-white ">
+        <table className="border-separate border-spacing-0 text-center w-full min-w-max">
+            <thead className="sticky top-0 z-20 bg-white">
             <tr>
                 <th rowSpan={2}
                     className="sticky left-0 z-40 bg-white p-2 text-center border-r border-b font-semibold text-sm text-gray-600 w-[120px] min-w-[120px]">
                     Линия
                 </th>
-                {Array.from({length: DAYS_IN_MONTH}).map((_, i) => {
-                    const date = new Date(2026, 9, i + 1);
+                {Array.from({length: daysInMonth}).map((_, i) => {
+                    const [y, m] = selectedMonth ? selectedMonth.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+                    const date = new Date(y, m - 1, i + 1);
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
                     return (
                         <th key={i} colSpan={2}
@@ -513,7 +432,7 @@ function EmployeePlanningPage() {
                 })}
             </tr>
             <tr className="border">
-                {Array.from({length: DAYS_IN_MONTH}).map((_, i) => (
+                {Array.from({length: daysInMonth}).map((_, i) => (
                     <React.Fragment key={i}>
                         <th className="p-1 border-r border-b-2 text-[10px] font-medium bg-amber-50 text-blue-800 min-w-[100px] w-[100px]">Д</th>
                         <th className="p-1 border-r border-b-2 text-[10px] font-medium bg-slate-100 text-indigo-800 min-w-[100px] w-[100px]">Н</th>
@@ -522,22 +441,24 @@ function EmployeePlanningPage() {
             </tr>
             </thead>
             <tbody>
-            {LINES.map(line => (
+            {lines.map(line => (
                 <tr key={line.id} className="virtual-row">
                     <td className="sticky left-0 z-30 bg-white p-2 border-r border-b border-gray-200 font-medium text-sm whitespace-nowrap">
                         {line.name}
                     </td>
-                    {Array.from({length: DAYS_IN_MONTH}).map((_, dayIdx) => {
-                        const dayData = planByLine[line.id][dayIdx];
+                    {Array.from({length: daysInMonth}).map((_, dayIdx) => {
+                        const dayData = planByLine[line.id]?.[dayIdx] || {DAY: null, NIGHT: null};
                         return (
                             <React.Fragment key={dayIdx}>
-                                <td className="p-1  border-b-2 border-gray-400 align-top min-w-[100px] w-[100px]">
-                                    <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="D"
-                                                 brigadeData={dayData.D}/>
+                                <td className="p-1 border-b-2 border-gray-400 align-top min-w-[100px] w-[100px]">
+                                    <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="DAY"
+                                                 cellData={dayData.DAY}
+                                                 employeesById={employeesById}/>
                                 </td>
                                 <td className="p-1 border-r-2 border-b-2 border-gray-400 align-top bg-gray-50/20 min-w-[100px] w-[100px]">
-                                    <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="N"
-                                                 brigadeData={dayData.N}/>
+                                    <BrigadeCell lineId={line.id} dayIdx={dayIdx} shiftType="NIGHT"
+                                                 cellData={dayData.NIGHT}
+                                                 employeesById={employeesById}/>
                                 </td>
                             </React.Fragment>
                         );
@@ -556,12 +477,12 @@ function EmployeePlanningPage() {
                 <th className="sticky left-0 z-40 bg-white p-2 border-r border-b border-gray-300 font-semibold text-left text-sm text-gray-600 w-[150px] min-w-[150px]">
                     Сотрудник
                 </th>
-                {Array.from({length: DAYS_IN_MONTH}).map((_, i) => {
-                    const date = new Date(2026, 9, i + 1);
+                {Array.from({length: daysInMonth}).map((_, i) => {
+                    const [y, m] = selectedMonth ? selectedMonth.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+                    const date = new Date(y, m - 1, i + 1);
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
                     const isColHovered = hoverCell.col === i;
 
-                    // Логика: если колонка наведена, фон синий. Иначе — серый для выходных или белый.
                     let bgClass = 'bg-white text-gray-500';
                     if (isWeekend) bgClass = 'bg-gray-100 text-gray-800';
                     if (isColHovered) bgClass = 'bg-blue-800 text-white';
@@ -581,7 +502,7 @@ function EmployeePlanningPage() {
             </tr>
             </thead>
             <tbody>
-            {ALL_EMPLOYEES.map((emp, empIndex) => {
+            {allEmployees.map((emp, empIndex) => {
                 const isRowHovered = hoverCell.row === empIndex;
 
                 return (
@@ -593,9 +514,9 @@ function EmployeePlanningPage() {
                         <td className={`sticky left-0 z-30 p-1.5 border-r border-b border-gray-200 font-medium text-xs whitespace-nowrap transition-colors
                         ${isRowHovered ? 'bg-blue-800 text-white' : 'bg-white'}`}
                         >
-                            {emp.name}
+                            {emp.fullName}
                         </td>
-                        {Array.from({length: DAYS_IN_MONTH}).map((_, dayIdx) => {
+                        {Array.from({length: daysInMonth}).map((_, dayIdx) => {
                             const isCellHovered = hoverCell.row === empIndex && hoverCell.col === dayIdx;
                             const shiftCode = planByEmp[emp.id]?.[dayIdx] || '';
 
@@ -610,6 +531,7 @@ function EmployeePlanningPage() {
                                         empId={emp.id}
                                         dayIdx={dayIdx}
                                         shiftCode={shiftCode}
+                                        shiftTypes={shiftTypes}
                                         onContextMenu={handleContextMenu}
                                     />
                                 </td>
@@ -646,7 +568,6 @@ function EmployeePlanningPage() {
 
                         <div className="flex flex-row flex-wrap gap-5 items-center">
 
-
                             <div className="flex flex-row gap-3">
 
                                 <div className="flex items-center gap-1 h-[32px] border border-gray-200 rounded">
@@ -674,7 +595,6 @@ function EmployeePlanningPage() {
 
                             </div>
 
-
                             <div className="inline-flex items-center h-[30px] border border-gray-200 rounded-md">
                                 <span
                                     className="px-3 text-[0.950rem] font-medium text-gray-600 border-r border-gray-200">
@@ -693,8 +613,7 @@ function EmployeePlanningPage() {
                                     styles={CustomStyleMaterialSelect}
                                     isSearchable={true}
                                     noOptionsMessage={() => "Ничего не найдено"}
-                                    formatOptionLabel={(option, { context }) => {
-                                        // В выпадающем списке показываем коротко, в поле выбора - полностью
+                                    formatOptionLabel={(option, {context}) => {
                                         if (context === 'menu') {
                                             return option.shortLabel || option.label;
                                         }
@@ -703,12 +622,37 @@ function EmployeePlanningPage() {
                                 />
                             </div>
 
+                            <div className="inline-flex items-center h-[30px]">
+                                <BlueButton
+                                    onClick={handleInit}
+                                    disabled={isInitLoading || !selectedMonth}
+                                >
+                                    {isInitLoading ? "Формируем..." : "Сформировать график"}
+                                </BlueButton>
+                            </div>
 
+                            {selectedMonth && (
+                                <span className="text-xs text-gray-500">
+                                    Месяц: {moment(selectedMonth, "YYYY-MM").format("MMMM YYYY")}
+                                </span>
+                            )}
 
 
                         </div>
-                    </div>
 
+                        {warnings.length > 0 && (
+                            <div
+                                className="text-xs text-red-600 flex items-center gap-2 py-2 cursor-pointer hover:underline"
+                                onClick={() => {
+                                    setModalMessage(warnings.map(w => w.message || w.text || JSON.stringify(w)).join('\n'));
+                                    setIsModalNotify(true);
+                                }}
+                            >
+                                <i className="fa-solid fa-triangle-exclamation"></i>
+                                Предупреждений графика: {warnings.length} — нажмите для просмотра
+                            </div>
+                        )}
+                    </div>
 
                     <div className="flex-1 px-1 lg:px-20 pt-6 mb-2 bg-white relative min-h-0">
                         <div
@@ -726,7 +670,7 @@ function EmployeePlanningPage() {
                                     <div
                                         className="mt-4 flex flex-wrap gap-4 items-center text-sm bg-white p-3 rounded-lg border border-gray-200 inline-flex shadow-sm">
                                         <span className="font-medium text-gray-700">Обозначения:</span>
-                                        {Object.entries(SHIFT_TYPES).map(([code, type]) => (
+                                        {Object.entries(shiftTypes).map(([code, type]) => (
                                             <div key={code} className="flex items-center gap-1.5">
                                                 <div
                                                     className={`w-5 h-5 border rounded flex items-center justify-center font-bold text-xs ${type.color}`}>
@@ -743,14 +687,14 @@ function EmployeePlanningPage() {
                 </div>
             </div>
 
-            {/* Контекстное меню */}
+            {/* Контекстное меню: значения как в бэкенде */}
             {contextMenu.visible && viewMode === 'employees' && (
                 <div
                     className="fixed bg-white border border-gray-200 shadow-xl rounded-md py-1 z-[100] w-36"
                     style={{top: contextMenu.y, left: contextMenu.x}}
                 >
-                    {['D', 'N', 'V', 'B','K', ''].map(code => {
-                        const shift = SHIFT_TYPES[code] || {code: '—', label: 'Очистить', color: 'bg-gray-100'};
+                    {['DAY', 'NIGHT', 'Б', 'О', 'А', 'ож', ''].map(code => {
+                        const shift = shiftTypes[code] || {code: '—', label: 'Очистить', color: 'bg-gray-100'};
                         return (
                             <button
                                 key={code}
@@ -768,10 +712,21 @@ function EmployeePlanningPage() {
                 </div>
             )}
 
+            {/* Оверлей загрузки */}
+            {loading.isLoading && (
+                <div className="fixed inset-0 bg-gray-900/40 z-[200] flex items-center justify-center">
+                    <div className="bg-white rounded-lg shadow-xl px-6 py-4 text-sm text-gray-700 flex items-center gap-3">
+                        <i className="fa-solid fa-spinner fa-spin text-blue-600"></i>
+                        {loading.message}
+                    </div>
+                </div>
+            )}
+
             {/* Модалки */}
-            {isModalError && <ModalNotifyError title={"Ошибка"} message={""} onClose={() => setIsModalError(false)}/>}
+            {isModalError &&
+                <ModalNotifyError title={"Ошибка"} message={modalMessage} onClose={() => setIsModalError(false)}/>}
             {isModalNotify &&
-                <ModalNotify title={"Результат операции"} message={""} onClose={() => setIsModalNotify(false)}/>}
+                <ModalNotify title={"Результат операции"} message={modalMessage} onClose={() => setIsModalNotify(false)}/>}
         </>
     );
 }
