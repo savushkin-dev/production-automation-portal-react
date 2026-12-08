@@ -4,27 +4,15 @@ import React, {useContext, useState, useRef, useCallback, useEffect} from "react
 import {ModalNotifyError} from "../components/modal/ModalNotifyError";
 import {observer} from 'mobx-react-lite';
 import {ModalNotify} from "../components/modal/ModalNotify";
-import {useNavigate} from "react-router-dom";
-import {Context} from "../index";
 import moment from 'moment';
 import 'moment/locale/ru';
 
-import {
-    DndContext,
-    DragOverlay,
-    PointerSensor,
-    TouchSensor,
-    useSensor,
-    useSensors,
-    useDraggable,
-    useDroppable,
-} from "@dnd-kit/core";
-import {CSS} from "@dnd-kit/utilities";
 import {BlueButton} from "../components/reportsConstruct/buttons/BlueButton";
-import AsyncSelect from "react-select/async";
-import {CustomStyle, CustomStyleMaterialSelect, CustomStyleWithoutRounded} from "../data/styleForSelect";
+import {CustomStyleMaterialSelect} from "../data/styleForSelect";
 import Select from "react-select";
 import EmployeeService from "../services/EmployeeService";
+import {Context} from "../index";
+import {useNavigate} from "react-router-dom";
 
 // ─────────────────────────────────────────────
 // Хук drag-to-scroll
@@ -40,12 +28,8 @@ function useDragScroll() {
         if (e.target.closest('[data-no-drag-scroll]')) return;
 
         drag.current = {
-            isDown: true,
-            startX: e.pageX,
-            startY: e.pageY,
-            scrollLeft: el.scrollLeft,
-            scrollTop: el.scrollTop,
-            moved: false,
+            isDown: true, startX: e.pageX, startY: e.pageY,
+            scrollLeft: el.scrollLeft, scrollTop: el.scrollTop, moved: false,
         };
         el.style.cursor = 'grabbing';
         el.style.userSelect = 'none';
@@ -83,30 +67,34 @@ function useDragScroll() {
 }
 
 // ─────────────────────────────────────────────
-// Справочники оформления (только внешний вид, ключи — значения бэкенда)
+// Справочники оформления (приглушённая палитра, ключи — значения бэкенда)
 // ─────────────────────────────────────────────
+const WEEKDAYS_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
 const SHIFT_TYPE_STYLES = {
-    DAY: {code: 'Д', color: 'bg-yellow-100 text-yellow-700 border-yellow-400', dot: 'bg-yellow-400', cell: 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100'},
-    NIGHT: {code: 'Н', color: 'bg-zinc-200 text-zinc-700 border-zinc-400', dot: 'bg-indigo-400', cell: 'bg-indigo-50 border-indigo-200 text-indigo-900 hover:bg-indigo-100'},
-    'Б': {code: 'Б', color: 'bg-rose-100 text-rose-700 border-rose-300'},
-    'О': {code: 'О', color: 'bg-sky-100 text-sky-700 border-sky-300'},
-    'А': {code: 'А', color: 'bg-amber-100 text-amber-700 border-amber-300'},
-    'ож': {code: 'ож', color: 'bg-indigo-100 text-indigo-700 border-indigo-300'},
+    DAY: {code: 'Д', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-400'},
+    NIGHT: {code: 'Н', color: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-400'},
+    'Б': {code: 'Б', color: 'bg-rose-50 text-rose-600 border-rose-200', dot: 'bg-rose-400'},
+    'ОТ': {code: 'ОТ', color: 'bg-yellow-50 text-yellow-700 border-yellow-200', dot: 'bg-yellow-400'},
+    'О': {code: 'О', color: 'bg-sky-100 text-sky-700 border-sky-200', dot: 'bg-sky-400'},
+    'А': {code: 'А', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
+    'ож': {code: 'ож', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
+
 };
 
 const ABSENCE_LABELS = {
     'Б': 'Больничный',
-    'О': 'Отпуск',
+    'ОТ': 'Отпуск',
+    'О': 'Отсыпной',
     'А': 'Неявка',
     'ож': 'Другое отсутствие',
+    'ОЖ': 'Другое отсутствие',
 };
-
-const WEEKDAYS_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
 const getShiftTypes = (shifts) => {
     const types = {};
     (shifts || []).forEach(s => {
-        const style = SHIFT_TYPE_STYLES[s.type] || {code: s.type, color: 'bg-gray-100 text-gray-700 border-gray-300', dot: 'bg-gray-400', cell: ''};
+        const style = SHIFT_TYPE_STYLES[s.type] || {code: s.type, color: 'bg-gray-50 text-gray-600 border-gray-200', dot: 'bg-gray-400'};
         const label = s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type;
         types[s.type] = {
             ...style,
@@ -119,7 +107,7 @@ const getShiftTypes = (shifts) => {
 const initialsOf = (fullName) => (fullName || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 // ─────────────────────────────────────────────
-// Генерация опций для выбора месяца
+// Опции месяцев
 // ─────────────────────────────────────────────
 const generateMonthOptionsGrouped = (startYear = 2025, endYear = 2027) => {
     const groupedOptions = [];
@@ -148,15 +136,10 @@ const findSelectedMonth = (groupedOptions, selectedValue) => {
     return null;
 };
 
-const selectStylesSmall = {
-    ...CustomStyleMaterialSelect,
-    container: (base) => ({...base, width: 150}),
-};
-
 // ─────────────────────────────────────────────
-// Ячейка смены (вид «по линиям»)
+// Ячейка смены (вид «по линиям»): день над ночью
 // ─────────────────────────────────────────────
-function ShiftCell({cellData, shiftType, selected, onClick}) {
+function ShiftCell({cellData, shiftType, selected, violation, onClick}) {
     const isDay = shiftType === 'DAY';
     const style = SHIFT_TYPE_STYLES[shiftType] || {};
 
@@ -164,7 +147,8 @@ function ShiftCell({cellData, shiftType, selected, onClick}) {
         return (
             <button
                 onClick={onClick}
-                className="w-full h-[30px] rounded border border-dashed border-gray-300 text-[11px] text-gray-400 hover:border-blue-400 hover:text-blue-600 transition-colors flex items-center justify-center gap-1"
+                className="w-full h-[32px] rounded border border-dashed border-gray-300 text-[11px] text-gray-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors flex items-center justify-center gap-1"
+                title="Нет бригады — нажмите, чтобы открыть подробности"
             >
                 <i className="fa-solid fa-plus text-[8px]"></i> {isDay ? 'Д' : 'Н'}
             </button>
@@ -172,21 +156,31 @@ function ShiftCell({cellData, shiftType, selected, onClick}) {
     }
 
     const missing = (cellData.staffCount || 0) - (cellData.employeeIds || []).length;
+    const isDeficit = missing > 0;
 
     return (
         <button
             onClick={onClick}
-            className={`w-full h-[30px] rounded border text-[11px] font-medium px-1.5 flex items-center justify-between gap-1 transition-colors
-                ${style.cell || 'bg-gray-50 border-gray-200'}
-                ${selected ? 'ring-2 ring-blue-500 border-blue-400' : ''}`}
-            title={`${cellData.crewName} · людей ${cellData.employeeIds.length}/${cellData.staffCount}${cellData.pinned ? ' · закреплена' : ''}`}
+            className={`relative h-[32px] w-36 rounded text-[12px] font-medium px-1.5 flex items-center justify-between gap-1 transition-colors
+                ${isDeficit
+                ? 'bg-rose-50 border text-rose-700 hover:bg-rose-100'
+                : `${style.color || 'bg-gray-50 border-gray-200 text-gray-800'} hover:brightness-95`}
+                ${isDeficit ? 'border-rose-400' : 'border'}
+                ${violation ? 'border-2 border-orange-400' : ''}
+                ${selected ? 'ring-2 ring-blue-500' : ''}`}
+            title={`${cellData.crewName} · людей ${cellData.employeeIds.length}/${cellData.staffCount}${cellData.pinned ? ' · закреплена' : ''}${violation ? ' · нарушение отдыха' : ''}`}
         >
-            <span className="truncate">{cellData.crewName}</span>
-            <span className="flex items-center gap-1 shrink-0">
-                <span className={missing > 0 ? 'text-rose-600' : 'opacity-60'}>
+            {violation && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-400"></span>}
+            <span className="flex items-center gap-1 truncate">
+                {cellData.pinned && <i className="absolute top-2.5 left-0.5 fa-solid fa-lock text-[11px] text-gray-600"></i>}
+                <span className={`w-1 h-1 rounded-full shrink-0 ${style.dot || 'bg-gray-400'}`}></span>
+                <span className="truncate">{cellData.crewName}</span>
+            </span>
+            <span className="flex items-center gap-1 shrink-0 w-[38%]">
+                <span className={isDeficit ? '' : 'opacity-100'}>
+                    <i className="fa-solid fa-user pr-1"></i>
                     {cellData.employeeIds.length}/{cellData.staffCount}
                 </span>
-                {cellData.pinned && <i className="fa-solid fa-lock text-[9px] text-gray-500"></i>}
             </span>
         </button>
     );
@@ -195,18 +189,32 @@ function ShiftCell({cellData, shiftType, selected, onClick}) {
 // ─────────────────────────────────────────────
 // Ячейка сотрудника (вид «по сотрудникам»)
 // ─────────────────────────────────────────────
-function EmployeeDayCell({code, shiftTypes, selected, onClick, onContextMenu}) {
-    const t = code ? shiftTypes[code] : null;
-    const label = code === 'DAY' ? 'Д' : code === 'NIGHT' ? 'Н' : (t ? t.code : 'В');
-    const color = t ? t.color : 'bg-slate-50 text-slate-400 border-slate-200';
+function EmployeeDayCell({code, prevCode, shiftTypes, selected, violation, onClick, onContextMenu}) {
+    let label, color;
+    if (code === 'DAY') {
+        label = 'Д';
+        color = SHIFT_TYPE_STYLES.DAY.color;
+    } else if (code === 'NIGHT') {
+        label = 'Н';
+        color = SHIFT_TYPE_STYLES.NIGHT.color;
+    } else if (code) {
+        const t = SHIFT_TYPE_STYLES[code];
+        label = t ? t.code : code;
+        color = t ? t.color : 'bg-gray-50 text-gray-500 border-gray-200';
+    }  else {
+        label = 'В';
+        color = 'bg-slate-50 text-slate-400 border-slate-200';
+    }
 
     return (
         <button
             onClick={onClick}
             onContextMenu={onContextMenu}
-            className={`w-full h-[26px] rounded border text-[11px] font-semibold flex items-center justify-center transition-colors ${color}
-                ${selected ? 'ring-2 ring-blue-500 border-blue-400' : ''}`}
+            className={`relative w-full h-[26px] rounded border text-[11px] font-semibold flex items-center justify-center transition-colors ${color}
+                ${violation ? 'border-2 border-orange-400 ring-1 ring-orange-300' : ''}
+                ${selected && !violation ? 'ring-2 ring-blue-500' : ''}`}
         >
+            {violation && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-400"></span>}
             {label}
         </button>
     );
@@ -280,7 +288,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                         value={newCrewId ? {value: newCrewId, label: (brigades.find(b => b.id === newCrewId) || {}).name} : null}
                         onChange={(o) => setNewCrewId(o ? o.value : null)}
                         options={brigades.map(b => ({value: b.id, label: b.name}))}
-                        styles={selectStylesSmall}
+                        styles={CustomStyleMaterialSelect}
                         isSearchable={true}
                         noOptionsMessage={() => "Ничего не найдено"}
                     />
@@ -339,7 +347,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                                     if (o) onReplaceEmployee(emp.id, o.value);
                                 }}
                                 options={candidates.map(c => ({value: c.id, label: c.fullName}))}
-                                styles={selectStylesSmall}
+                                styles={CustomStyleMaterialSelect}
                                 isSearchable={true}
                                 noOptionsMessage={() => "Нет кандидатов"}
                             />
@@ -347,7 +355,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                                 disabled={busy}
                                 onClick={() => onRemoveEmployee(emp.id)}
                                 title="Снять со смены"
-                                className="w-8 h-8 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 shrink-0"
+                                className="w-8 h-8 rounded-md border border-rose-200 text-rose-500 hover:bg-rose-50 disabled:opacity-40 shrink-0"
                             >
                                 <i className="fa-solid fa-user-minus text-xs"></i>
                             </button>
@@ -445,19 +453,16 @@ function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
                 <div className="mt-1.5 text-sm">
                     С {moment(month + '-01', 'YYYY-MM-DD').format('DD.MM.YYYY')}: {crew ? crew.name : '—'}
                 </div>
-                {(employee.absences && employee.absences.length > 0) && null}
 
-                <div className="mt-3 flex items-end gap-2">
-                    <div className="text-[11px] text-gray-500 mb-2">Перевести в бригаду</div>
-                </div>
-                <div className="flex items-center gap-2">
+                <div className="mt-3 text-[11px] text-gray-500">Перевести в бригаду</div>
+                <div className="mt-1 flex items-center gap-2">
                     <Select
                         className="flex-1 text-sm"
                         placeholder="Бригада..."
                         value={newCrewId ? {value: newCrewId, label: (brigades.find(b => b.id === newCrewId) || {}).name} : null}
                         onChange={(o) => setNewCrewId(o ? o.value : null)}
                         options={brigades.map(b => ({value: b.id, label: b.name}))}
-                        styles={selectStylesSmall}
+                        styles={CustomStyleMaterialSelect}
                         isSearchable={true}
                         noOptionsMessage={() => "Ничего не найдено"}
                     />
@@ -465,7 +470,6 @@ function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
                         type="date"
                         value={fromDate}
                         onChange={(e) => setFromDate(e.target.value)}
-                        placeholder="дд.мм.гггг"
                         className="h-[34px] px-2 border border-gray-300 rounded-md text-sm w-[130px]"
                         title="С даты (пусто — весь месяц)"
                     />
@@ -484,14 +488,14 @@ function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
                     <>
                         <div className="mt-1.5 text-sm text-gray-600">Отсутствий нет.</div>
                         <div className="mt-1 text-[11px] text-gray-400">
-                            Отсутствия берутся из табеля. Чтобы изменить, исправьте табель и нажмите «Обновить из табеля».
+                            Отсутствия берутся из табеля. Чтобы изменить, исправьте табель и обновите график.
                         </div>
                     </>
                 ) : (
                     <div className="mt-1.5">
                         {employee.absences.map(a => (
                             <div key={a.id} className="flex items-center gap-2 py-1.5 text-sm">
-                                <span className={`w-6 h-6 rounded border flex items-center justify-center text-[10px] font-bold ${(SHIFT_TYPE_STYLES[a.code] || {}).color || 'bg-gray-100 border-gray-300'}`}>
+                                <span className={`px-1 h-6 rounded border flex items-center justify-center text-[10px] font-bold ${(SHIFT_TYPE_STYLES[a.code] || {}).color || 'bg-gray-50 border-gray-200'}`}>
                                     {a.code}
                                 </span>
                                 <span>{moment(a.from).format('DD.MM.YYYY')} — {moment(a.to).format('DD.MM.YYYY')}</span>
@@ -526,17 +530,14 @@ function EmployeePlanningPage() {
     const [shifts, setShifts] = useState([]);
     const [planByLine, setPlanByLine] = useState({});
     const [planByEmp, setPlanByEmp] = useState({});
-    const [warnings, setWarnings] = useState([]);
+    const [warningsList, setWarningsList] = useState([]);
+    const [employeeShiftIndex, setEmployeeShiftIndex] = useState({});
 
-    const [selectedShift, setSelectedShift] = useState(null);   // {lineId, dayIdx, type}
+    const [selectedShift, setSelectedShift] = useState(null);
     const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
+    const [violationCursor, setViolationCursor] = useState(-1);
 
     const {ref: scrollRef, onMouseDown: onScrollMouseDown, onClickCapture: onScrollClickCapture} = useDragScroll();
-
-    const sensors = useSensors(
-        useSensor(PointerSensor, {activationConstraint: {distance: 5}}),
-        useSensor(TouchSensor, {activationConstraint: {delay: 150, tolerance: 5}})
-    );
 
     const [selectedMonth, setSelectedMonth] = useState(null);
     const [isInitLoading, setIsInitLoading] = useState(false);
@@ -544,6 +545,8 @@ function EmployeePlanningPage() {
     const allEmployees = brigades.flatMap(b => b.employees);
     const daysInMonth = selectedMonth ? EmployeeService.daysInMonth(selectedMonth) : 31;
     const shiftTypes = getShiftTypes(shifts);
+
+    const warningShiftIds = new Set(warningsList.map(w => w.crewShiftId).filter(Boolean));
 
     useEffect(() => {
         loadSchedule();
@@ -565,7 +568,8 @@ function EmployeePlanningPage() {
             setShifts(EmployeeService.parseShifts(schedule));
             setPlanByLine(EmployeeService.parseLinePlan(schedule));
             setPlanByEmp(EmployeeService.parseEmployeePlan(schedule));
-            setWarnings(rotationRes.data.warnings || []);
+            setWarningsList(EmployeeService.buildWarningsIndex(rotationRes.data));
+            setEmployeeShiftIndex(EmployeeService.parseEmployeeShiftIndex(schedule));
         } catch (e) {
             setModalMessage(e.response?.data?.message || e.message || "Не удалось загрузить график");
             setIsModalError(true);
@@ -585,6 +589,7 @@ function EmployeePlanningPage() {
         try {
             await EmployeeService.init(selectedMonth, true);
             await loadSchedule(false);
+            setViolationCursor(-1);
             setModalMessage("График на " + selectedMonth + " сформирован");
             setIsModalNotify(true);
         } catch (e) {
@@ -596,7 +601,6 @@ function EmployeePlanningPage() {
         }
     }
 
-    /** Общая обёртка мутаций: вызов → перечитываем график → уведомление/ошибка */
     async function runMutation(fn, successMsg) {
         setLoading({isLoading: true, message: "Сохранение..."});
         try {
@@ -616,7 +620,6 @@ function EmployeePlanningPage() {
 
     const dateOfDay = (dayIdx) => `${selectedMonth}-${String(dayIdx + 1).padStart(2, '0')}`;
 
-    // Обработчики панели смены
     const handleTogglePinned = () => runMutation(
         () => EmployeeService.setCrewShiftPinned(selectedShiftLineCell.id, !selectedShiftLineCell.pinned),
         selectedShiftLineCell.pinned ? "Смена откреплена" : "Смена закреплена"
@@ -642,8 +645,6 @@ function EmployeePlanningPage() {
         () => EmployeeService.replaceEmployee(selectedShiftLineCell.id, empId, subId),
         "Сотрудник заменён"
     );
-
-    // Обработчики панели сотрудника
     const handleMoveCrew = (crewId, from) => runMutation(
         () => EmployeeService.moveEmployee(selectedEmployeeId, crewId, from),
         "Сотрудник переведён в другую бригаду"
@@ -667,41 +668,196 @@ function EmployeePlanningPage() {
         ? allEmployees.find(e => e.id === selectedEmployeeId)
         : null;
 
-    // ── Легенда (как на скрине) ──
-    const renderLegend = () => (
-        <div className="flex items-center gap-4 px-4 py-2 text-xs text-gray-600 border-b border-gray-200 bg-white flex-wrap">
-            {(shifts || []).map(s => {
-                const st = SHIFT_TYPE_STYLES[s.type] || {};
-                return (
-                    <span key={s.type} className="flex items-center gap-1.5">
-                        <span className={`w-3 h-3 rounded-full ${st.dot || 'bg-gray-400'}`}></span>
-                        {s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
-                    </span>
-                );
-            })}
-            <span className="flex items-center gap-1.5">
-                <i className="fa-solid fa-lock text-gray-500"></i> закреплена
+    // ── Счётчики для бейджей ──
+    const deficientShifts = [];
+    let emptyCellCount = 0;
+    lines.forEach(line => {
+        (planByLine[line.id] || []).forEach((dayData, dayIdx) => {
+            ['DAY', 'NIGHT'].forEach(type => {
+                const cell = dayData?.[type];
+                if (!cell) {
+                    emptyCellCount++;
+                } else if (cell.employeeIds.length < (cell.staffCount || 0)) {
+                    deficientShifts.push({lineId: line.id, dayIdx, type});
+                }
+            });
+        });
+    });
+    const absentEmployees = allEmployees.filter(e => e.absences && e.absences.length > 0);
+
+    const goToFirstDeficit = () => {
+        if (!deficientShifts.length) return;
+        const first = deficientShifts[0];
+        setViewMode('lines');
+        setSelectedEmployeeId(null);
+        setSelectedShift({lineId: first.lineId, dayIdx: first.dayIdx, type: first.type});
+    };
+
+    /** Клик по бейджу «нарушение отдыха»: подсвечиваем конкретную ячейку текущего вида */
+    const goToViolation = () => {
+        if (!warningsList.length) return;
+        const next = (violationCursor + 1) % warningsList.length;
+        setViolationCursor(next);
+        const w = warningsList[next];
+
+        if (w.crewShiftId) {
+            for (const line of lines) {
+                const arr = planByLine[line.id] || [];
+                for (let d = 0; d < arr.length; d++) {
+                    for (const type of ['DAY', 'NIGHT']) {
+                        const cell = arr[d]?.[type];
+                        if (cell && cell.id === w.crewShiftId) {
+                            setViewMode('lines');
+                            setSelectedEmployeeId(null);
+                            setSelectedShift({lineId: line.id, dayIdx: d, type});
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (w.employeeId) {
+            setViewMode('employees');
+            setSelectedShift(null);
+            setSelectedEmployeeId(w.employeeId);
+            return;
+        }
+        setModalMessage(warningsList.map(x => x.message).join('\n'));
+        setIsModalNotify(true);
+    };
+
+    const activeWarning = violationCursor >= 0 ? warningsList[violationCursor] : null;
+    const activeViolationCell = activeWarning && activeWarning.employeeId
+        ? {empId: activeWarning.employeeId,
+            dayIdx: activeWarning.date ? Number(activeWarning.date.slice(-2)) - 1 : null}
+        : null;
+
+    // ── Бейджи предупреждений (свой набор для каждого вида) ──
+    const renderBadges = () => (
+        <div className="flex items-center gap-3 text-xs">
+            <span
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border cursor-pointer transition-colors
+                    ${warningsList.length ? 'bg-orange-50 border-orange-200 text-orange-600 hover:bg-orange-100' : 'bg-gray-50 border-gray-200 text-gray-400'}`}
+                title={warningsList.length ? "Показать нарушение (по клику — следующее)" : "Нарушений отдыха нет"}
+                onClick={goToViolation}
+            >
+                <i className="fa-solid fa-triangle-exclamation"></i>
+                {warningsList.length} нарушени{warningsList.length === 1 ? 'е' : 'й'} отдыха
             </span>
-            <span className="flex items-center gap-1.5">
-                <span className="px-1.5 py-0.5 rounded border border-rose-300 bg-rose-50 text-rose-600 font-medium">5/6</span>
-                не хватает людей
-            </span>
-            <span className="flex items-center gap-1.5 text-gray-400">
-                <span className="w-4 h-4 rounded border border-dashed border-gray-300 inline-block"></span>
-                нет бригады
-            </span>
-            <span className="ml-auto text-gray-400">
-                Нажмите на смену — подробности. Клик по ячейке сотрудника — подробности по нему.
-            </span>
+            {viewMode === 'lines' && (
+                <span
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border cursor-pointer transition-colors
+                        ${deficientShifts.length ? 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100' : 'bg-gray-50 border-gray-200 text-gray-400'}`}
+                    title={deficientShifts.length ? "Показать первую смену с дефицитом" : "Дефицита людей нет"}
+                    onClick={goToFirstDeficit}
+                >
+                    <i className="fa-solid fa-users"></i>
+                    {deficientShifts.length} смен{deficientShifts.length === 1 ? 'а' : ''} с дефицитом
+                </span>
+            )}
+            {viewMode === 'employees' && (
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border bg-teal-50 border-teal-200 text-teal-700">
+                    <i className="fa-solid fa-user-clock"></i>
+                    {absentEmployees.length} сотрудник(ов) отсутствуют
+                </span>
+            )}
         </div>
     );
 
-    // ── Рендер: По линиям ──
+    // ── Легенда (свой набор для каждого вида) ──
+    const renderLegend = () => {
+        if (viewMode === 'lines') {
+            return (
+                <div className="flex items-center gap-4 px-4 py-2 text-xs text-gray-600 border-b border-gray-200 bg-white flex-wrap">
+                    {(shifts || []).map(s => {
+                        const st = SHIFT_TYPE_STYLES[s.type] || {};
+                        return (
+                            <span key={s.type} className="flex items-center gap-1.5">
+                                <span className={`w-3 h-3 rounded-full ${st.dot || 'bg-gray-400'}`}></span>
+                                {s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
+                            </span>
+                        );
+                    })}
+                    <span className="flex items-center gap-1.5">
+                        <i className="fa-solid fa-lock text-gray-400"></i> закреплена
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded border border-rose-400 bg-rose-50 text-rose-600 font-medium">5/6</span>
+                        не хватает людей
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                        <span className="w-4 h-4 rounded border-2 border-orange-400 bg-white inline-block"></span>
+                        нарушение отдыха
+                    </span>
+                    <span className="flex items-center gap-1.5 text-gray-400">
+                        <span className="w-4 h-4 rounded border border-dashed border-gray-300 inline-block"></span>
+                        нет бригады
+                    </span>
+                    <span className="ml-auto text-gray-400">
+                        Нажмите на смену — подробности. Клик по бейджу нарушений — подсветка ячейки.
+                    </span>
+                </div>
+            );
+        }
+        return (
+            <div className="flex items-center gap-4 px-4 py-2 text-xs text-gray-600 border-b border-gray-200 bg-white flex-wrap">
+                {(shifts || []).map(s => {
+                    const st = SHIFT_TYPE_STYLES[s.type] || {};
+                    return (
+                        <span key={s.type} className="flex items-center gap-1.5">
+                            <span className={`px-1.5 py-0.5 rounded border font-semibold ${st.color || 'bg-gray-50 border-gray-200'}`}>{st.code}</span>
+                            {s.type === 'DAY' ? 'Дневная' : s.type === 'NIGHT' ? 'Ночная' : s.type} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
+                        </span>
+                    );
+                })}
+                <span className="flex items-center gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded border font-semibold ${SHIFT_TYPE_STYLES['О'].color}`}>О</span>
+                    Отсыпной
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded border font-semibold bg-slate-50 text-slate-400 border-slate-200">В</span>
+                    Выходной
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded border font-semibold ${SHIFT_TYPE_STYLES['Б'].color}`}>Б</span>
+                    Больничный
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded border font-semibold ${SHIFT_TYPE_STYLES['ОТ'].color}`}>ОТ</span>
+                    Отпуск
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded border font-semibold ${SHIFT_TYPE_STYLES['А'].color}`}>А</span>
+                    <span className={`px-1.5 py-0.5 rounded border font-semibold ${SHIFT_TYPE_STYLES['ож'].color}`}>ож</span>
+                    Другое отсутствие
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <i className="fa-solid fa-user-minus text-rose-500"></i>
+                    Снять со смены
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded border-2 border-dashed border-teal-400 text-teal-600 font-semibold">Д</span>
+                    Замена
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className="relative px-1.5 py-0.5 rounded border-2 border-orange-400 bg-white font-semibold">
+                        Д<span className="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full bg-orange-400"></span>
+                    </span>
+                    Нарушение отдыха
+                </span>
+                <span className="ml-auto text-gray-400">
+                    ФИО — карточка сотрудника. Клик по бейджу нарушений — подсветка ячейки.
+                </span>
+            </div>
+        );
+    };
+
+    // ── Рендер: По линиям (Д и Н вертикально) ──
     const renderLinesView = () => (
         <table className="border-separate border-spacing-0 text-center w-full min-w-max">
             <thead className="sticky top-0 z-20 bg-white">
             <tr>
-                <th rowSpan={2}
+                <th
                     className="sticky left-0 z-40 bg-white p-2 text-left border-r border-b font-semibold text-sm text-gray-600 w-[140px] min-w-[140px]">
                     Линия
                 </th>
@@ -709,7 +865,6 @@ function EmployeePlanningPage() {
                     const [y, m] = selectedMonth ? selectedMonth.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
                     const date = new Date(y, m - 1, i + 1);
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-                    // Сводка по дню: людей / требуется, обе смены
                     let people = 0, staff = 0;
                     lines.forEach(line => {
                         const cell = planByLine[line.id]?.[i];
@@ -723,10 +878,12 @@ function EmployeePlanningPage() {
                         }
                     });
                     return (
-                        <th key={i} colSpan={2}
-                            className={`p-1 border-r border-b text-xs font-medium min-w-[104px] w-[104px] ${isWeekend ? 'bg-gray-100 text-gray-800' : 'bg-white text-gray-500'}`}>
-                            {String(i + 1).padStart(2, '0')} {WEEKDAYS_SHORT[date.getDay()]}
-                            <div className="text-[9px] font-normal opacity-60">
+                        <th key={i}
+                            className={`p-1 border-r border-b text-[13px] font-medium min-w-[96px] w-[96px]`}>
+                            <span className={`${isWeekend ? 'text-rose-500 bg-white' : 'text-gray-600 bg-white'}`}>
+                                {String(i + 1).padStart(2, '0')} {WEEKDAYS_SHORT[date.getDay()]}
+                            </span>
+                            <div className="text-[11px] text-gray-500 font-normal opacity-100">
                                 {people}/{staff}
                             </div>
                         </th>
@@ -738,30 +895,30 @@ function EmployeePlanningPage() {
             {lines.map(line => (
                 <tr key={line.id}>
                     <td className="sticky left-0 z-30 bg-white px-2 py-1.5 border-r border-b border-gray-200 whitespace-nowrap text-left">
-                        <div className="text-[13px] font-semibold text-gray-700">{line.name}</div>
-                        <div className="text-[10px] text-gray-400">{line.id}</div>
+                        <div className="text-[14px] font-semibold text-gray-700">{line.name}</div>
+                        <div className="text-[12px] text-gray-500">{line.id}</div>
                     </td>
                     {Array.from({length: daysInMonth}).map((_, dayIdx) => {
                         const dayData = planByLine[line.id]?.[dayIdx] || {DAY: null, NIGHT: null};
                         return (
-                            <React.Fragment key={dayIdx}>
-                                <td className="p-[2px] border-b border-gray-100 align-top min-w-[104px] w-[104px]">
+                            <td key={dayIdx} className="p-[2px] border-r border-b border-gray-100 align-top min-w-[96px] w-[96px]">
+                                <div className="flex flex-col gap-[2px] my-2">
                                     <ShiftCell
                                         cellData={dayData.DAY}
                                         shiftType="DAY"
+                                        violation={!!(dayData.DAY && warningShiftIds.has(dayData.DAY.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'DAY'}
                                         onClick={() => selectShift(line.id, dayIdx, 'DAY')}
                                     />
-                                </td>
-                                <td className="p-[2px] border-r border-b border-gray-100 align-top min-w-[104px] w-[104px]">
                                     <ShiftCell
                                         cellData={dayData.NIGHT}
                                         shiftType="NIGHT"
+                                        violation={!!(dayData.NIGHT && warningShiftIds.has(dayData.NIGHT.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'NIGHT'}
                                         onClick={() => selectShift(line.id, dayIdx, 'NIGHT')}
                                     />
-                                </td>
-                            </React.Fragment>
+                                </div>
+                            </td>
                         );
                     })}
                 </tr>
@@ -782,9 +939,12 @@ function EmployeePlanningPage() {
                     const [y, m] = selectedMonth ? selectedMonth.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
                     const date = new Date(y, m - 1, i + 1);
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+                    const isCursorCol = activeWarning && viewMode === 'employees'
+                        && activeWarning.date && Number(activeWarning.date.slice(-2)) - 1 === i;
                     return (
                         <th key={i}
-                            className={`p-1 border-r border-b border-gray-300 text-[11px] font-medium min-w-[32px] w-[32px] ${isWeekend ? 'text-rose-500 bg-white' : 'text-gray-500 bg-white'}`}>
+                            className={`p-1 border-r border-b border-gray-300 text-[11px] font-medium min-w-[32px] w-[32px]
+                                ${isCursorCol ? 'bg-orange-50 text-orange-600' : isWeekend ? 'text-rose-400 bg-white' : 'text-gray-500 bg-white'}`}>
                             {String(i + 1).padStart(2, '0')}
                             <div className="text-[9px] font-normal opacity-70">{WEEKDAYS_SHORT[date.getDay()]}</div>
                         </th>
@@ -797,7 +957,7 @@ function EmployeePlanningPage() {
                 <React.Fragment key={crew.id}>
                     <tr>
                         <td colSpan={daysInMonth + 1}
-                            className="sticky left-0 z-10 bg-indigo-50/70 px-2 py-1 text-left text-[11px] font-semibold text-indigo-900 border-y border-indigo-100">
+                            className="sticky left-0 z-10 bg-gray-50 px-2 py-1 text-left text-[11px] font-semibold text-gray-500 border-y border-gray-200">
                             {crew.name} · {lines.find(l => l.id === crew.lineId)?.name} · {crew.employees.length} сотрудников
                         </td>
                     </tr>
@@ -814,17 +974,25 @@ function EmployeePlanningPage() {
                                     <div className="text-[12px] font-medium text-gray-800 truncate w-[210px]">{emp.fullName}</div>
                                     <div className="text-[10px] text-gray-400">таб. № {emp.id} · {shiftCount} смен</div>
                                 </td>
-                                {Array.from({length: daysInMonth}).map((_, dayIdx) => (
-                                    <td key={dayIdx} className="p-[1px] border-b border-gray-100 min-w-[32px] w-[32px]">
-                                        <EmployeeDayCell
-                                            code={row[dayIdx] || ''}
-                                            shiftTypes={shiftTypes}
-                                            selected={selectedEmployeeId === emp.id}
-                                            onClick={() => selectEmployee(emp.id)}
-                                            onContextMenu={(e) => e.preventDefault()}
-                                        />
-                                    </td>
-                                ))}
+                                {Array.from({length: daysInMonth}).map((_, dayIdx) => {
+                                    const cellViolation = !!(
+                                        (employeeShiftIndex[emp.id]?.[dayIdx] && warningShiftIds.has(employeeShiftIndex[emp.id][dayIdx]))
+                                        || (activeViolationCell && activeViolationCell.empId === emp.id && activeViolationCell.dayIdx === dayIdx)
+                                    );
+                                    return (
+                                        <td key={dayIdx} className="p-[1px] border-b border-gray-100 min-w-[32px] w-[32px]">
+                                            <EmployeeDayCell
+                                                code={row[dayIdx] || ''}
+                                                prevCode={dayIdx > 0 ? (row[dayIdx - 1] || '') : ''}
+                                                shiftTypes={shiftTypes}
+                                                selected={selectedEmployeeId === emp.id}
+                                                violation={cellViolation}
+                                                onClick={() => selectEmployee(emp.id)}
+                                                onContextMenu={(e) => e.preventDefault()}
+                                            />
+                                        </td>
+                                    );
+                                })}
                             </tr>
                         );
                     })}
@@ -845,12 +1013,15 @@ function EmployeePlanningPage() {
 
                 <div className="flex flex-col flex-1 h-full min-w-0">
 
-                    <div className="px-4 pt-4 pb-2 flex flex-row gap-2 items-center justify-between">
-                        <span className="text-xl font-bold">Планирование персонала</span>
+                    <div className="px-10 py-6 ">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <span className="text-xl font-bold">График бригад</span>
+                            {renderBadges()}
+                        </div>
                     </div>
 
                     {/* Фильтры */}
-                    <div className="px-4 pb-1">
+                    <div className="px-10 pb-1">
                         <div className="flex flex-row flex-wrap gap-4 items-center">
                             <div className="flex items-center gap-1 h-[32px] border border-gray-200 rounded">
                                 <button
@@ -905,26 +1076,12 @@ function EmployeePlanningPage() {
                             >
                                 {isInitLoading ? "Формируем..." : "Сформировать график"}
                             </BlueButton>
-
-                            {warnings.length > 0 && (
-                                <div
-                                    className="text-xs text-red-600 flex items-center gap-2 cursor-pointer hover:underline"
-                                    onClick={() => {
-                                        setModalMessage(warnings.map(w => w.message || w.text || JSON.stringify(w)).join('\n'));
-                                        setIsModalNotify(true);
-                                    }}
-                                >
-                                    <i className="fa-solid fa-triangle-exclamation"></i>
-                                    Предупреждений: {warnings.length}
-                                </div>
-                            )}
                         </div>
                     </div>
 
                     {renderLegend()}
 
                     <div className="flex-1 flex min-h-0 overflow-hidden">
-                        {/* Таблица */}
                         <div className="flex-1 min-w-0 p-2 bg-white relative">
                             <div
                                 ref={scrollRef}
@@ -938,7 +1095,6 @@ function EmployeePlanningPage() {
                             </div>
                         </div>
 
-                        {/* Правая панель подробностей */}
                         {selectedShift && selectedShiftLineCell && (
                             <ShiftDetailsPanel
                                 line={selectedShiftLine}
@@ -982,7 +1138,6 @@ function EmployeePlanningPage() {
                 </div>
             </div>
 
-            {/* Оверлей загрузки */}
             {loading.isLoading && (
                 <div className="fixed inset-0 bg-gray-900/40 z-[200] flex items-center justify-center">
                     <div className="bg-white rounded-lg shadow-xl px-6 py-4 text-sm text-gray-700 flex items-center gap-3">
@@ -992,7 +1147,6 @@ function EmployeePlanningPage() {
                 </div>
             )}
 
-            {/* Модалки */}
             {isModalError &&
                 <ModalNotifyError title={"Ошибка"} message={modalMessage} onClose={() => setIsModalError(false)}/>}
             {isModalNotify &&

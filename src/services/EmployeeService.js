@@ -201,4 +201,30 @@ export default class EmployeeService {
             absences: rotationJson.absences || null,
         };
     }
+
+    /** Warnings ротации → [{index, message, crewShiftId, employeeId, date}] */
+    static buildWarningsIndex(rotationJson) {
+        return (rotationJson.warnings || []).map((w, i) => ({
+            index: i,
+            message: w.message || w.text || w.description || JSON.stringify(w),
+            crewShiftId: w.crewShiftId || (w.crewShift && w.crewShift.id) || w.shiftId || null,
+            employeeId: w.employeeId || (w.employee && (w.employee.id ?? w.employeeId)) || null,
+            date: w.date || (w.crewShift && w.crewShift.date) || null,
+            raw: w,
+        }));
+    }
+
+    /** Индекс «сотрудник → день → id смены»: plan[empId][dayIdx] = crewShiftId */
+    static parseEmployeeShiftIndex(json) {
+        const map = {};
+        (json.crewShifts || []).forEach(cs => {
+            const idx = Number(cs.date.slice(-2)) - 1;
+            (cs.employeeIds || []).forEach(id => {
+                if (!map[id]) map[id] = {};
+                map[id][idx] = cs.id;
+            });
+        });
+        return map;
+    }
+
 }
