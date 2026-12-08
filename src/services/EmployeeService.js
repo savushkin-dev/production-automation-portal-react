@@ -26,6 +26,46 @@ export default class EmployeeService {
     }
 
     // ─────────────────────────────────────────────
+    // Мутации (все отвечают свежим RotationResponse)
+    // ─────────────────────────────────────────────
+
+    /** Закрепить / открепить смену. Закреплённую нельзя переносить и удалять. */
+    static async setCrewShiftPinned(crewShiftId, pinned) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/pinned`, {pinned});
+    }
+
+    /** Удалить смену (409, если закреплена). */
+    static async removeCrewShift(crewShiftId) {
+        return $apiEmployee.delete(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}`);
+    }
+
+    /** Перенести смену / дать ей другую бригаду (409, если закреплена). */
+    static async moveCrewShift(crewShiftId, request) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}`, request);
+    }
+
+    /** Сотрудник работает эту смену (вернулся с отсутствия или подмена). */
+    static async addEmployeeToShift(crewShiftId, employeeId) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/employees/${employeeId}`);
+    }
+
+    /** Сотрудник не работает эту смену. */
+    static async removeEmployeeFromShift(crewShiftId, employeeId) {
+        return $apiEmployee.delete(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/employees/${employeeId}`);
+    }
+
+    /** Замена одним шагом: employeeId не работает, substituteId работает вместо него. */
+    static async replaceEmployee(crewShiftId, employeeId, substituteId) {
+        return $apiEmployee.post(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/replacements`,
+            {employeeId, substituteId});
+    }
+
+    /** Перевод сотрудника в другую бригаду: from null — весь месяц. */
+    static async moveEmployee(employeeId, crewId, from = null) {
+        return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/employees/${employeeId}/crew`, {crewId, from});
+    }
+
+    // ─────────────────────────────────────────────
     // Парсеры (статические, как в ScheduleService)
     // ─────────────────────────────────────────────
 
@@ -35,11 +75,7 @@ export default class EmployeeService {
 
     /** Линии как в бэкенде: [{id, krc, name}] */
     static parseLines(json) {
-        return (json.lines || []).map(l => ({
-            id: l.id,
-            krc: l.krc,
-            name: l.name,
-        }));
+        return (json.lines || []).map(l => ({id: l.id, krc: l.krc, name: l.name}));
     }
 
     /**
@@ -70,7 +106,7 @@ export default class EmployeeService {
         }));
     }
 
-    /** Быстрый поиск сотрудника по числовому id вместо getEmpById */
+    /** Быстрый поиск сотрудника по числовому id */
     static parseEmployeeMap(json) {
         const map = {};
         (json.employees || []).forEach(e => {
@@ -86,10 +122,7 @@ export default class EmployeeService {
 
     /**
      * План «по линиям»: plan[lineId] = массив длиной в месяц,
-     * каждый элемент {DAY: cell|null, NIGHT: cell|null},
-     * cell = {id, crewId, crewName, employeeIds, extraEmployeeIds,
-     *         unavailableEmployeeIds, absentEmployeeIds, pinned, hours, start, end}
-     * — поля ровно как в crewShift бэкенда.
+     * каждый элемент {DAY: cell|null, NIGHT: cell|null} — поля как в crewShift бэкенда.
      */
     static parseLinePlan(json) {
         const n = EmployeeService.daysInMonth(json.month);
@@ -109,6 +142,7 @@ export default class EmployeeService {
                 id: cs.id,
                 crewId: cs.crew.id,
                 crewName: cs.crew.name,
+                staffCount: cs.staffCount,
                 employeeIds: cs.employeeIds || [],
                 extraEmployeeIds: cs.extraEmployeeIds || [],
                 unavailableEmployeeIds: cs.unavailableEmployeeIds || [],
@@ -124,10 +158,7 @@ export default class EmployeeService {
 
     /**
      * План «по сотрудникам»: plan[employeeId] = массив длиной в месяц.
-     * В ячейке лежит то, что прислал бэкенд:
-     *   - "DAY" / "NIGHT" — сотрудник в смене из crewShifts;
-     *   - код отсутствия из absences.code ("Б", "О", "А", "ож") — перекрывает смену;
-     *   - "" — дня нет в данных.
+     * В ячейке — значение бэкенда: "DAY"/"NIGHT", код отсутствия ("Б","О","А","ож") или "".
      */
     static parseEmployeePlan(json) {
         const n = EmployeeService.daysInMonth(json.month);
