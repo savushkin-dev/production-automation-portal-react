@@ -49,12 +49,12 @@ export default class EmployeeService {
         return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/pinned`, {pinned});
     }
 
-    /** Сотрудник работает эту смену (вернулся с отсутствия или подмена). */
+    /** Сотрудник работает эту смену: «Вернуть» для снятого или «Добавить» для подмены. */
     static async addEmployeeToShift(crewShiftId, employeeId) {
         return $apiEmployee.put(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/employees/${employeeId}`);
     }
 
-    /** Сотрудник не работает эту смену. */
+    /** Сотрудник не работает эту смену (снять). */
     static async removeEmployeeFromShift(crewShiftId, employeeId) {
         return $apiEmployee.delete(`${API_URL_EMPLOYEE}/crew-schedules/crew-shifts/${encodeURIComponent(crewShiftId)}/employees/${employeeId}`);
     }
@@ -163,7 +163,7 @@ export default class EmployeeService {
 
     /**
      * План «по сотрудникам»: plan[employeeId] = массив длиной в месяц.
-     * В ячейке — значение бэкенда: "DAY"/"NIGHT", код отсутствия ("Б","ОТ","О","А","ож") или "".
+     * В ячейке — значение бэкенда: "DAY"/"NIGHT", код отсутствия ("Б","ОТ","А","ож") или "".
      */
     static parseEmployeePlan(json) {
         const n = EmployeeService.daysInMonth(json.month);
@@ -183,7 +183,7 @@ export default class EmployeeService {
 
         (json.employees || []).forEach(e => {
             (e.absences || []).forEach(a => {
-                const code = a.code || a.type;
+                const code = a.code || 'ПР';
                 const from = moment(a.from);
                 const to = moment(a.to);
                 for (let d = from.clone(); d.isSameOrBefore(to); d.add(1, 'day')) {
@@ -194,6 +194,32 @@ export default class EmployeeService {
         });
 
         return plan;
+    }
+
+    /**
+     * Индекс «сотрудник → день → участие в смене»:
+     * map[empId][dayIdx] = {shiftId, shiftCrewId, type, status}
+     * status: 'normal' — работает в своей бригаде, 'extra' — добавлен как замена,
+     * 'removed' — снят со смены вручную.
+     */
+    static parseEmployeeShiftIndex(json) {
+        const map = {};
+        const ensure = (id) => map[id] || (map[id] = {});
+        (json.crewShifts || []).forEach(cs => {
+            const idx = Number(cs.date.slice(-2)) - 1;
+            if (idx < 0) return;
+            const crewId = cs.crew ? cs.crew.id : null;
+            (cs.employeeIds || []).forEach(id => {
+                ensure(id)[idx] = {shiftId: cs.id, shiftCrewId: crewId, type: cs.type, status: 'normal'};
+            });
+            (cs.extraEmployeeIds || []).forEach(id => {
+                ensure(id)[idx] = {shiftId: cs.id, shiftCrewId: crewId, type: cs.type, status: 'extra'};
+            });
+            (cs.absentEmployeeIds || []).forEach(id => {
+                ensure(id)[idx] = {shiftId: cs.id, shiftCrewId: crewId, type: cs.type, status: 'removed'};
+            });
+        });
+        return map;
     }
 
     /** Метаданные версии: sessionId, versionId, warnings, сводка отсутствий */
@@ -217,18 +243,5 @@ export default class EmployeeService {
             date: w.date || (w.crewShift && w.crewShift.date) || null,
             raw: w,
         }));
-    }
-
-    /** Индекс «сотрудник → день → id смены»: map[empId][dayIdx] = crewShiftId */
-    static parseEmployeeShiftIndex(json) {
-        const map = {};
-        (json.crewShifts || []).forEach(cs => {
-            const idx = Number(cs.date.slice(-2)) - 1;
-            (cs.employeeIds || []).forEach(id => {
-                if (!map[id]) map[id] = {};
-                map[id][idx] = cs.id;
-            });
-        });
-        return map;
     }
 }
