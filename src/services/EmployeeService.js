@@ -95,7 +95,7 @@ export default class EmployeeService {
             if (!byCrew[crewId]) byCrew[crewId] = [];
             byCrew[crewId].push({
                 id: e.id,
-                fullName: e.fullName,
+                fullName: EmployeeService.formatFullName(e.fullName),
                 position: e.position || null,
                 crewId: crewId,
                 absences: e.absences || [],
@@ -115,7 +115,11 @@ export default class EmployeeService {
     static parseEmployeeMap(json) {
         const map = {};
         (json.employees || []).forEach(e => {
-            map[e.id] = {id: e.id, fullName: e.fullName, position: e.position || null};
+            map[e.id] = {
+                id: e.id,
+                fullName: EmployeeService.formatFullName(e.fullName),
+                position: e.position || null,
+            };
         });
         return map;
     }
@@ -244,4 +248,32 @@ export default class EmployeeService {
             raw: w,
         }));
     }
+
+    /** ФИО в человекочитаемом виде: первая буква заглавная, остальные строчные */
+    static formatFullName(raw) {
+        const s = (raw || '').trim();
+        if (!s) return '';
+        return s
+            .toLowerCase()
+            .split(' ')
+            .map(w => w ? w[0].toUpperCase() + w.slice(1) : w)
+            .join(' ');
+    }
+
+    /**
+     * Предупреждение о табеле для жёлтой полосы над графиком.
+     * Если бэкенд отдаёт своё сообщение (warning/message/error) — используем его,
+     * иначе собираем стандартный текст по месяцу. Верни null, если поля нет.
+     */
+    static parseAbsenceWarning(rotationJson) {
+        const a = rotationJson.absences;
+        if (!a) return null;
+        const msg = a.warning || a.message || a.error;
+        if (msg) return typeof msg === 'string' ? msg : JSON.stringify(msg);
+        if (a.status === 'NO_DATA' || a.available === false) {
+            return `В табеле нет строк за ${rotationJson.month}. Отсутствия сотрудников неизвестны.`;
+        }
+        return null;
+    }
+
 }

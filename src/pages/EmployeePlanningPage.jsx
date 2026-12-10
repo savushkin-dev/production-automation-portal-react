@@ -115,6 +115,9 @@ const initialsOf = (fullName) => (fullName || '').split(/\s+/).filter(Boolean).s
 /** Код дня — отсутствие? (всё, что не пусто и не смена) */
 const isAbsenceCode = (v) => !!v && v !== '' && v !== 'DAY' && v !== 'NIGHT';
 
+/** Склонение «смена/смены/смен» */
+const shiftPlural = (n) => n === 1 ? 'смена' : (n >= 2 && n <= 4 ? 'смены' : 'смен');
+
 // ─────────────────────────────────────────────
 // Опции месяцев
 // ─────────────────────────────────────────────
@@ -318,12 +321,10 @@ function DayCellActionModal({action, month, employeesById, available, busy,
                                 onReplace, onReturn, onAdd, onClose}) {
     const [subId, setSubId] = useState(null);
     const [shiftChoice, setShiftChoice] = useState(null);
-    const [addId, setAddId] = useState(null);
 
     useEffect(() => {
         setSubId(null);
         setShiftChoice(null);
-        setAddId(null);
     }, [action && action.kind, action && action.empId, action && action.dayIdx]);
 
     if (!action) return null;
@@ -331,15 +332,15 @@ function DayCellActionModal({action, month, employeesById, available, busy,
     if (!emp) return null;
 
     const title = action.kind === 'replace' ? 'Замена в смене'
-        : action.kind === 'return' ? 'Вернуть в смену' : 'Добавить в смену';
+        : action.kind === 'return' ? 'Вернуть в смену' : 'Добавить в смену бригады';
     const dateLabel = moment(`${month}-${String(action.dayIdx + 1).padStart(2, '0')}`).format('DD.MM.YYYY, dd');
 
     const dayShifts = action.dayShifts || [];
-    const chosenShiftId = dayShifts.length === 1 ? dayShifts[0].id : shiftChoice;
+    const selectedShift = dayShifts.find(s => s.id === shiftChoice) || null;
 
     return (
         <div className="fixed inset-0 bg-gray-900/30 z-[300] flex items-center justify-center">
-            <div className="bg-white rounded-xl shadow-2xl w-[460px] p-5" data-no-drag-scroll>
+            <div className="bg-white rounded-xl shadow-2xl w-[480px] p-5" data-no-drag-scroll>
                 <div className="flex items-start justify-between">
                     <div className="text-lg font-semibold">{title}</div>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-700 p-1">
@@ -348,7 +349,11 @@ function DayCellActionModal({action, month, employeesById, available, busy,
                 </div>
 
                 <div className="mt-2 text-sm font-medium">{emp.fullName}</div>
-                <div className="mt-0.5 text-sm text-gray-600">{dateLabel}{action.shiftLabel ? ` · ${action.shiftLabel}` : ''}</div>
+                <div className="mt-0.5 text-sm text-gray-600">
+                    {action.kind === 'add'
+                        ? `Добавить в смену бригады ${dateLabel}. Изменится только эта смена.`
+                        : `${dateLabel}${action.shiftLabel ? ` · ${action.shiftLabel}` : ''}`}
+                </div>
 
                 {action.kind === 'replace' && (
                     <>
@@ -367,7 +372,7 @@ function DayCellActionModal({action, month, employeesById, available, busy,
                             Если никого не выбрать — сотрудник будет снят со смены.
                         </div>
                         <div className="mt-4 flex justify-end gap-2">
-                            <GrayButton onClick={onClose} text="Отмена"/>
+                            <WhiteButton onClick={onClose} text="Отмена"/>
                             <BlueButton disabled={busy} onClick={() => onReplace(subId)}
                                         text={subId ? "Заменить" : "Никто (на одного меньше)"}/>
                         </div>
@@ -376,54 +381,44 @@ function DayCellActionModal({action, month, employeesById, available, busy,
 
                 {action.kind === 'return' && (
                     <div className="mt-4 flex justify-end gap-2">
-                        <GrayButton onClick={onClose} text="Отмена"/>
+                        <WhiteButton onClick={onClose} text="Отмена"/>
                         <BlueButton disabled={busy} onClick={onReturn} text="Вернуть в смену"/>
                     </div>
                 )}
 
                 {action.kind === 'add' && (
                     <>
-                        {dayShifts.length > 1 && (
+                        {dayShifts.length === 0 ? (
+                            <div className="mt-4 text-sm text-rose-600">В этот день нет ни одной смены бригад.</div>
+                        ) : (
                             <>
-                                <div className="mt-4 text-xs text-gray-500">В какую смену добавить</div>
+                                <div className="mt-4 text-xs text-gray-500">Смена бригады</div>
                                 <Select
                                     className="mt-1 text-sm"
-                                    placeholder="Выберите смену..."
-                                    value={shiftChoice
-                                        ? {value: shiftChoice, label: (dayShifts.find(s => s.id === shiftChoice) || {}).label}
-                                        : null}
+                                    placeholder="Дневная 08:00–20:00, Линия №1 GSL6, бригада Линия1/2"
+                                    value={selectedShift ? {value: selectedShift.id, label: selectedShift.label} : null}
                                     onChange={(o) => setShiftChoice(o ? o.value : null)}
                                     options={dayShifts.map(s => ({value: s.id, label: s.label}))}
                                     styles={CustomStyle}
-                                    isSearchable={false}
+                                    isSearchable={true}
+                                    noOptionsMessage={() => "Ничего не найдено"}
                                 />
+                                <div className="mt-1 text-[11px] text-gray-400">
+                                    Выберите смену и нажмите «Добавить» — сотрудник выйдет в неё заменой.
+                                </div>
                             </>
                         )}
-                        {dayShifts.length === 0 && (
-                            <div className="mt-4 text-sm text-rose-600">В этот день нет ни одной смены бригад.</div>
-                        )}
-
-                        <div className="mt-4 text-xs text-gray-500">Сотрудник</div>
-                        <Select
-                            className="mt-1 text-sm"
-                            placeholder="Выберите сотрудника..."
-                            value={addId ? {value: addId, label: (employeesById[addId] || {}).fullName} : null}
-                            onChange={(o) => setAddId(o ? o.value : null)}
-                            options={available.map(e => ({value: e.id, label: e.fullName}))}
-                            styles={CustomStyle}
-                            isSearchable={true}
-                            noOptionsMessage={() => "Нет свободных сотрудников"}
-                        />
-                        <div className="mt-1 text-[11px] text-gray-400">
-                            В списке только те, кто в это время свободен и не отсутствует по табелю.
-                        </div>
                         <div className="mt-4 flex justify-end gap-2">
-                            <GrayButton onClick={onClose} text="Отмена"/>
-                            <BlueButton disabled={busy || !chosenShiftId || !addId}
-                                        onClick={() => onAdd(chosenShiftId, addId)} text="Добавить"/>
+                            <WhiteButton onClick={onClose} text="Отмена"/>
+                            <BlueButton
+                                disabled={busy || !shiftChoice}
+                                onClick={() => onAdd(shiftChoice, action.empId)}
+                                text="Добавить"
+                            />
                         </div>
                     </>
                 )}
+
             </div>
         </div>
     );
@@ -651,7 +646,6 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                                         </div>
                                         <div className="text-[10px] text-rose-400 mt-0.5">{crewNameOf(emp.id)}</div>
                                     </div>
-
                                 </div>
                             ))}
                         </div>
@@ -838,6 +832,7 @@ function EmployeePlanningPage() {
     const [planByEmp, setPlanByEmp] = useState({});
     const [warningsList, setWarningsList] = useState([]);
     const [employeeShiftIndex, setEmployeeShiftIndex] = useState({});
+    const [absenceWarning, setAbsenceWarning] = useState(null);
 
     const [selectedShift, setSelectedShift] = useState(null);
     const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
@@ -858,6 +853,12 @@ function EmployeePlanningPage() {
     const allEmployees = brigades.flatMap(b => b.employees);
     const daysInMonth = selectedMonth ? EmployeeService.daysInMonth(selectedMonth) : 31;
     const shiftTypes = getShiftTypes(shifts);
+
+    // Часы по типу смены — для подсчёта часов сотрудника
+    const hoursByType = {};
+    (shifts || []).forEach(s => {
+        hoursByType[s.type] = s.hours || 0;
+    });
 
     const warningShiftIds = new Set(warningsList.map(w => w.crewShiftId).filter(Boolean));
 
@@ -883,6 +884,7 @@ function EmployeePlanningPage() {
             setPlanByEmp(EmployeeService.parseEmployeePlan(schedule));
             setWarningsList(EmployeeService.buildWarningsIndex(rotationRes.data));
             setEmployeeShiftIndex(EmployeeService.parseEmployeeShiftIndex(schedule));
+            setAbsenceWarning(EmployeeService.parseAbsenceWarning(rotationRes.data));
         } catch (e) {
             setModalMessage(e.response?.data?.message || e.message || "Не удалось загрузить график");
             setIsModalError(true);
@@ -1030,13 +1032,25 @@ function EmployeePlanningPage() {
         return true;
     });
 
-    // Все смены бригад этого дня (для «Добавить» из вида по сотрудникам)
+    // Все смены бригад этого дня с подписью «Смена, Линия, бригада» (для модалки добавления)
     const dayShiftsFor = (dayIdx) => {
         const out = [];
         lines.forEach(l => {
             const d = planByLine[l.id]?.[dayIdx];
-            if (d?.DAY) out.push({id: d.DAY.id, type: 'DAY', label: `${l.name} · Дневная`});
-            if (d?.NIGHT) out.push({id: d.NIGHT.id, type: 'NIGHT', label: `${l.name} · Ночная`});
+            if (d?.DAY) {
+                out.push({
+                    id: d.DAY.id,
+                    type: 'DAY',
+                    label: `Дневная ${(d.DAY.start || '').slice(0, 5)}–${(d.DAY.end || '').slice(0, 5)}, ${l.name}, бригада ${d.DAY.crewName}`,
+                });
+            }
+            if (d?.NIGHT) {
+                out.push({
+                    id: d.NIGHT.id,
+                    type: 'NIGHT',
+                    label: `Ночная ${(d.NIGHT.start || '').slice(0, 5)}–${(d.NIGHT.end || '').slice(0, 5)}, ${l.name}, бригада ${d.NIGHT.crewName}`,
+                });
+            }
         });
         return out;
     };
@@ -1059,7 +1073,13 @@ function EmployeePlanningPage() {
             return;
         }
         if (!code || code === 'О') {
-            setCellAction({kind: 'add', empId: emp.id, dayIdx, dayShifts: dayShiftsFor(dayIdx)});
+            setCellAction({
+                kind: 'add',
+                empId: emp.id,
+                dayIdx,
+                dayShifts: dayShiftsFor(dayIdx),
+                chosenShiftId: null,
+            });
             return;
         }
         selectEmployee(emp.id);
@@ -1325,7 +1345,7 @@ function EmployeePlanningPage() {
             {lines.map(line => (
                 <tr key={line.id}>
                     <td className="sticky left-0 z-30 bg-white px-2 py-1.5 border-r border-b border-gray-200 whitespace-nowrap text-left">
-                        <div className="text-[14px] font-semibold text-gray-700">{line.name}</div>
+                        <div className="text-[13px] font-semibold text-gray-700">{line.name}</div>
                         <div className="text-[12px] text-gray-500">{line.id}</div>
                     </td>
                     {Array.from({length: daysInMonth}).map((_, dayIdx) => {
@@ -1377,10 +1397,10 @@ function EmployeePlanningPage() {
                         && activeWarning.date && Number(activeWarning.date.slice(-2)) - 1 === i;
                     return (
                         <th key={i}
-                            className={`p-1 border-r border-b border-gray-300 text-[11px] font-medium min-w-[32px] w-[32px]
+                            className={`p-1 border-r border-b border-gray-300 text-[13px] font-medium min-w-[32px] w-[32px]
                                 ${isCursorCol ? 'bg-orange-50 text-orange-600' : isWeekend ? 'text-rose-400 bg-white' : 'text-gray-500 bg-white'}`}>
                             {String(i + 1).padStart(2, '0')}
-                            <div className="text-[9px] font-normal opacity-70">{WEEKDAYS_SHORT[date.getDay()]}</div>
+                            <div className="text-[11px]">{WEEKDAYS_SHORT[date.getDay()]}</div>
                         </th>
                     );
                 })}
@@ -1389,24 +1409,30 @@ function EmployeePlanningPage() {
             <tbody>
             {brigades.map(crew => (
                 <React.Fragment key={crew.id}>
+                    {/* Заголовок бригады: первая ячейка прибита слева, остальные — прозрачный фон */}
                     <tr>
-                        <td colSpan={daysInMonth + 1}
-                            className="sticky left-0 z-10 bg-gray-50 px-2 py-1 text-left text-[11px] font-semibold text-gray-500 border-y border-gray-200">
-                            {crew.name} · {lines.find(l => l.id === crew.lineId)?.name} · {crew.employees.length} сотрудников
+                        <td
+                            className="sticky left-0 z-10 bg-gray-50 px-2 py-1 text-left text-[12px] font-semibold text-gray-500 border-y border-gray-200 w-[230px] min-w-[220px]"
+                        >
+                            <div className="truncate">
+                                {crew.name} · {lines.find(l => l.id === crew.lineId)?.name} · {crew.employees.length} сотрудников
+                            </div>
                         </td>
+                        <td colSpan={daysInMonth} className="bg-gray-50 border-y border-gray-200"></td>
                     </tr>
                     {crew.employees.map(emp => {
                         const row = planByEmp[emp.id] || [];
                         const shiftCount = row.filter(v => v === 'DAY' || v === 'NIGHT').length;
+                        const empHours = row.reduce((sum, v) => sum + (hoursByType[v] || 0), 0);
                         return (
                             <tr key={emp.id} className="bg-white">
                                 <td
                                     onClick={() => selectEmployee(emp.id)}
-                                    className={`sticky left-0 z-10 px-2 py-1 border-r border-b border-gray-200 text-left cursor-pointer transition-colors
+                                    className={`sticky left-0 z-20 px-2 py-1 border-r border-b border-gray-200 text-left cursor-pointer transition-colors
                                         ${selectedEmployeeId === emp.id ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'}`}
                                 >
-                                    <div className="text-[12px] font-medium text-gray-800 truncate w-[210px]">{emp.fullName}</div>
-                                    <div className="text-[10px] text-gray-400">таб. № {emp.id} · {shiftCount} смен</div>
+                                    <div className="text-[13px] font-medium text-gray-800 truncate w-full"><span className="text-blue-800">{emp.id}</span> {emp.fullName}</div>
+                                    <div className="text-[12px] text-gray-500">{shiftCount} {shiftPlural(shiftCount)} · {empHours} ч</div>
                                 </td>
                                 {Array.from({length: daysInMonth}).map((_, dayIdx) => {
                                     const part = employeeShiftIndex[emp.id]?.[dayIdx];
@@ -1513,6 +1539,14 @@ function EmployeePlanningPage() {
                             </BlueButton>
                         </div>
                     </div>
+
+                    {/* Жёлтая полоса: табель недоступен / нет строк за месяц */}
+                    {absenceWarning && (
+                        <div className="mx-10 mb-1 px-3 py-2 rounded bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm">
+                            <i className="fa-solid fa-circle-info mr-1.5"></i>
+                            {absenceWarning}
+                        </div>
+                    )}
 
                     {renderLegend()}
 
