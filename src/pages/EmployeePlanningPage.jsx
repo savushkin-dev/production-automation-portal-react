@@ -15,6 +15,18 @@ import {Context} from "../index";
 import {useNavigate} from "react-router-dom";
 import {GrayButton} from "../components/reportsConstruct/buttons/GrayButton";
 import {WhiteButton} from "../components/reportsConstruct/buttons/WhiteButton";
+import {moonIcon, sun, sunIcon} from "../data/employeePlanningIcons";
+
+
+/** «ИВАНОВ ИВАН ИВАНОВИЧ» → «Иванов И. И.» */
+const shortFio = (fullName) => {
+    const words = (fullName || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return '';
+    const fam = words[0][0].toUpperCase() + words[0].slice(1).toLowerCase();
+    if (words.length === 1) return fam;
+    const ini = words.slice(1).map(w => w[0].toUpperCase() + '.').join(' ');
+    return `${fam} ${ini}`;
+};
 
 
 // ─────────────────────────────────────────────
@@ -85,6 +97,11 @@ const SHIFT_TYPE_STYLES = {
     'ПР': {code: 'ПР', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
 };
 
+const SHIFT_ICONS = {
+    DAY: sunIcon,
+    NIGHT: moonIcon,
+};
+
 const ABSENCE_LABELS = {
     'Б': 'Больничный',
     'ОТ': 'Отпуск',
@@ -151,7 +168,7 @@ const findSelectedMonth = (groupedOptions, selectedValue) => {
 // ─────────────────────────────────────────────
 // Ячейка смены (вид «по линиям»): день над ночью
 // ─────────────────────────────────────────────
-function ShiftCell({cellData, shiftType, selected, violation, onClick}) {
+function ShiftCell({cellData, shiftType, showPeople, employeesById, selected, violation, onClick}) {
     const isDay = shiftType === 'DAY';
     const style = SHIFT_TYPE_STYLES[shiftType] || {};
 
@@ -169,32 +186,80 @@ function ShiftCell({cellData, shiftType, selected, violation, onClick}) {
 
     const hasNorm = cellData.staffCount != null && cellData.staffCount > 0;
     const isDeficit = hasNorm && cellData.employeeIds.length < cellData.staffCount;
+    const extraIds = cellData.extraEmployeeIds || [];
+    const removedIds = cellData.absentEmployeeIds || [];
 
     return (
-        <button
-            onClick={onClick}
-            className={`relative h-[32px] w-36 rounded text-[12px] font-medium px-1.5 flex items-center justify-between gap-1 transition-colors
+        <div
+            className={`relative rounded overflow-hidden text-[12px] transition-colors
                 ${isDeficit
                 ? 'bg-rose-50 border text-rose-700 hover:bg-rose-100'
                 : `${style.color || 'bg-gray-50 border-gray-200 text-gray-800'} hover:brightness-95`}
-                ${isDeficit ? 'border-rose-400' : 'border'}
-                ${violation ? 'border-2 border-orange-400' : ''}
-                ${selected ? 'ring-2 ring-blue-500' : ''}`}
-            title={`${cellData.crewName} · людей ${cellData.employeeIds.length}${hasNorm ? '/' + cellData.staffCount : ''}${cellData.pinned ? ' · закреплена' : ''}${violation ? ' · нарушение отдыха' : ''}`}
+                    ${isDeficit ? 'border-rose-400' : 'border'}
+                    ${violation ? 'border-2 border-orange-400' : ''}
+                    ${selected ? 'ring-2 ring-blue-500' : ''}`}
         >
-            {violation && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-400"></span>}
-            <span className="flex items-center gap-1 truncate">
-                {cellData.pinned && <i className="absolute top-2.5 left-0.5 fa-solid fa-lock text-[11px] text-gray-600"></i>}
-                <span className={`w-1 h-1 rounded-full shrink-0 ${style.dot || 'bg-gray-400'}`}></span>
-                <span className="truncate">{cellData.crewName}</span>
-            </span>
-            <span className="flex items-center gap-1 shrink-0 w-[38%]">
-                <span className={isDeficit ? '' : 'opacity-100'}>
-                    <i className="fa-solid fa-user pr-1"></i>
-                    {cellData.employeeIds.length}{hasNorm ? `/${cellData.staffCount}` : ''}
+            {/* Шапка карточки — кликабельная */}
+            <button
+                onClick={onClick}
+                className="w-full min-w-36 h-[30px] px-1.5 flex items-center justify-between gap-1"
+                title={`${cellData.crewName} · людей ${cellData.employeeIds.length}${hasNorm ? '/' + cellData.staffCount : ''}${cellData.pinned ? ' · закреплена' : ''}${violation ? ' · нарушение отдыха' : ''}`}
+            >
+                {violation && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-400"></span>}
+                <span className="flex items-center gap-1 truncate">
+                    {cellData.pinned && <i className="absolute top-2.5 right-2 fa-solid fa-lock text-[11px] text-gray-600"></i>}
+                    {isDay && sunIcon}
+                    {!isDay && moonIcon}
+
+                    <span className="truncate">{cellData.crewName}</span>
                 </span>
-            </span>
-        </button>
+                <span className="flex items-center gap-1 shrink-0 w-[38%]">
+                    <span className={isDeficit ? '' : 'opacity-100'}>
+                        <i className="fa-solid fa-user pr-1"></i>
+                        {cellData.employeeIds.length}{hasNorm ? `/${cellData.staffCount}` : ''}
+                    </span>
+                </span>
+            </button>
+
+            {/* Список людей — внутри карточки */}
+            {showPeople && (
+                <div onClick={onClick}
+                     className="px-1 pb-1 pt-0.5 flex flex-col gap-[1px] border-t border-black/5">
+                    {cellData.employeeIds.map(id => {
+                        const emp = employeesById[id];
+                        if (!emp) return null;
+                        const isExtra = extraIds.includes(id);
+                        return (
+                            <div key={id}
+                                 className={`px-1 rounded text-[11px] font-medium leading-[14px] truncate flex items-center gap-1 text-gray-800
+                                    ${isExtra
+                                     ? 'border border-dashed border-amber-400 bg-amber-50/60'
+                                     : 'bg-white/60'}`}
+                                 title={`${emp.fullName} · таб. № ${emp.id}${isExtra ? ' · замена' : ''}`}
+                            >
+                                <span className="shrink-0 text-blue-800">{emp.id}</span>
+                                <span className="truncate">{shortFio(emp.fullName)}</span>
+                            </div>
+                        );
+                    })}
+                    {/*{removedIds.map(id => {*/}
+                    {/*    const emp = employeesById[id];*/}
+                    {/*    if (!emp) return null;*/}
+                    {/*    return (*/}
+                    {/*        <div key={'rm' + id}*/}
+                    {/*             className="px-1 rounded text-[9px] leading-[14px] truncate bg-amber-50 text-amber-700 border border-amber-200 line-through decoration-1"*/}
+                    {/*             title={`${emp.fullName} · таб. № ${emp.id} · снят со смены`}*/}
+                    {/*        >*/}
+                    {/*            {shortFio(emp.fullName)} <span className="text-amber-500/70">№{emp.id}</span>*/}
+                    {/*        </div>*/}
+                    {/*    );*/}
+                    {/*})}*/}
+                    {cellData.employeeIds.length === 0 && (
+                        <div className="px-1 text-[9px] text-gray-400 italic">нет людей</div>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -444,6 +509,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
     const dateLabel = moment(dateStr).format('DD.MM.YYYY, dd');
     const label = typeLabel(shiftType);
     const timeLabel = shiftInfo ? `${shiftInfo.start.slice(0, 5)}–${shiftInfo.end.slice(0, 5)}` : '';
+    const icon = SHIFT_ICONS[shiftType];
 
     const crew = brigades.find(b => b.id === cellData.crewId);
     const extraIds = cellData.extraEmployeeIds || [];
@@ -464,7 +530,10 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                 <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-100 text-xs font-medium">
-                            <span className={`w-2.5 h-2.5 rounded-full ${dot}`}></span>
+                                                        {icon
+                                                            ? <span className="flex items-center">{icon}</span>
+                                                            : <span className={`w-2.5 h-2.5 rounded-full ${dot}`}></span>}
+
                             {label} {timeLabel}
                         </span>
                         <span className="text-xs text-gray-500">{dateLabel}</span>
@@ -844,6 +913,8 @@ function EmployeePlanningPage() {
 
     // Действие по клетке сотрудника: replace / return / add
     const [cellAction, setCellAction] = useState(null);
+    // Развёрнутый вид карточек: список людей под сменой
+    const [showPeople, setShowPeople] = useState(false);
 
     const {ref: scrollRef, onMouseDown: onScrollMouseDown, onClickCapture: onScrollClickCapture} = useDragScroll();
 
@@ -1201,12 +1272,6 @@ function EmployeePlanningPage() {
                     {deficientShifts.length} смен{deficientShifts.length === 1 ? 'а' : ''} с дефицитом
                 </span>
             )}
-            {viewMode === 'employees' && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border bg-teal-50 border-teal-200 text-teal-700">
-                    <i className="fa-solid fa-user-clock"></i>
-                    {absentEmployees.length} сотрудник(ов) отсутствуют
-                </span>
-            )}
         </div>
     );
 
@@ -1216,16 +1281,16 @@ function EmployeePlanningPage() {
             return (
                 <div className="flex items-center gap-4 px-4 py-2 text-xs text-gray-600 border-b border-gray-200 bg-white flex-wrap">
                     {(shifts || []).map(s => {
-                        const st = SHIFT_TYPE_STYLES[s.type] || {};
+                        const icon = SHIFT_ICONS[s.type];
                         return (
                             <span key={s.type} className="flex items-center gap-1.5">
-                                <span className={`w-3 h-3 rounded-full ${st.dot || 'bg-gray-400'}`}></span>
+                                {icon || <span className={`w-3 h-3 rounded-full ${(SHIFT_TYPE_STYLES[s.type] || {}).dot || 'bg-gray-400'}`}></span>}
                                 {typeLabel(s.type)} {s.start.slice(0, 5)}–{s.end.slice(0, 5)}
                             </span>
                         );
                     })}
                     <span className="flex items-center gap-1.5">
-                        <i className="fa-solid fa-lock text-gray-400"></i> закреплена
+                        <i className="fa-solid fa-lock text-gray-600"></i> закреплена
                     </span>
                     <span className="flex items-center gap-1.5">
                         <span className="px-1.5 py-0.5 rounded border border-rose-400 bg-rose-50 text-rose-600 font-medium">5/6</span>
@@ -1291,9 +1356,7 @@ function EmployeePlanningPage() {
                     </span>
                     Нарушение отдыха
                 </span>
-                <span className="ml-auto text-gray-400">
-                    ФИО — карточка сотрудника. Клик по клетке — заменить, снять, вернуть или добавить.
-                </span>
+
             </div>
         );
     };
@@ -1356,6 +1419,8 @@ function EmployeePlanningPage() {
                                     <ShiftCell
                                         cellData={dayData.DAY}
                                         shiftType="DAY"
+                                        showPeople={showPeople}
+                                        employeesById={employeesById}
                                         violation={!!(dayData.DAY && warningShiftIds.has(dayData.DAY.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'DAY'}
                                         onClick={() => dayData.DAY
@@ -1365,6 +1430,8 @@ function EmployeePlanningPage() {
                                     <ShiftCell
                                         cellData={dayData.NIGHT}
                                         shiftType="NIGHT"
+                                        showPeople={showPeople}
+                                        employeesById={employeesById}
                                         violation={!!(dayData.NIGHT && warningShiftIds.has(dayData.NIGHT.id))}
                                         selected={selectedShift && selectedShift.lineId === line.id && selectedShift.dayIdx === dayIdx && selectedShift.type === 'NIGHT'}
                                         onClick={() => dayData.NIGHT
@@ -1482,7 +1549,7 @@ function EmployeePlanningPage() {
                     </div>
 
                     {/* Фильтры */}
-                    <div className="px-10 pb-1">
+                    <div className="px-10 mb-4">
                         <div className="flex flex-row flex-wrap gap-4 items-center">
                             <div className="flex items-center gap-1 h-[32px] border border-gray-200 rounded">
                                 <button
@@ -1508,7 +1575,8 @@ function EmployeePlanningPage() {
                             </div>
 
                             <div className="inline-flex items-center h-[30px] border border-gray-200 rounded-md">
-                                <span className="px-3 text-[0.950rem] font-medium text-gray-600 border-r border-gray-200">
+                                <span
+                                    className="px-3 text-[0.950rem] font-medium text-gray-600 border-r border-gray-200">
                                     Дата:
                                 </span>
                                 <Select
@@ -1534,15 +1602,28 @@ function EmployeePlanningPage() {
                             <BlueButton
                                 onClick={handleInit}
                                 disabled={isInitLoading || !selectedMonth}
+                                text={isInitLoading ? "Формируем..." : "Сформировать график"}
+                            />
+
+                            <button
+                                onClick={() => setShowPeople(v => !v)}
+                                title={showPeople ? "Скрыть людей на карточках смен" : "Показывать людей на карточках смен"}
+                                className={`px-3 h-[32px] rounded-md border text-[0.800rem] font-medium flex items-center gap-1.5 transition-colors
+                                    ${showPeople
+                                    ? 'bg-blue-50 border-blue-300 text-blue-700'
+                                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
                             >
-                                {isInitLoading ? "Формируем..." : "Сформировать график"}
-                            </BlueButton>
+                                <i className={`fa-solid ${showPeople ? 'fa-users-viewfinder' : 'fa-users'}`}></i>
+                                Люди на карточках
+                            </button>
+
                         </div>
                     </div>
 
                     {/* Жёлтая полоса: табель недоступен / нет строк за месяц */}
                     {absenceWarning && (
-                        <div className="mx-10 mb-1 px-3 py-2 rounded bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm">
+                        <div
+                            className="mx-10 mb-1 px-3 py-2 rounded bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm">
                             <i className="fa-solid fa-circle-info mr-1.5"></i>
                             {absenceWarning}
                         </div>
