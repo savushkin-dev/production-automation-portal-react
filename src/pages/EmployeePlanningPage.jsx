@@ -509,7 +509,7 @@ function DayCellActionModal({action, month, employeesById, available, busy,
 // ─────────────────────────────────────────────
 // Панель: подробности смены
 // ─────────────────────────────────────────────
-function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, brigades, employeesById, available, busy,
+function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, brigades, employeesById, violationsByEmpId = {}, violations = [], available, busy,
                                onClose, onTogglePinned, onDelete, onChangeCrew,
                                onRemoveEmployee, onReplaceEmployee, onReturnEmployee, onAddEmployee, onOpenEmployee}) {
     const [newCrewId, setNewCrewId] = useState(null);
@@ -581,6 +581,21 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                     </div>
                 </div>
 
+                <div className="mt-4 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Нарушения отдыха</div>
+                {violations.length === 0 ? (
+                    <div className="mt-1.5 text-sm text-gray-600">Нарушений нет.</div>
+                ) : (
+                    <div className="mt-1.5">
+                        {violations.map((w, i) => (
+                            <div key={i}
+                                 className="mt-1.5 px-3 py-2 rounded bg-orange-50 border border-orange-200 text-orange-800 text-[12px]"
+                                 title={w.date ? `Дата нарушения: ${moment(w.date).format('DD.MM.YYYY')}` : undefined}>
+                                {w.message}
+                            </div>
+                        ))}
+                    </div>
+                )}
+
                 <div className="mt-5 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Бригада</div>
                 <div className="mt-1.5 flex items-center gap-2">
                     <Select
@@ -634,6 +649,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                 <div className="mt-2">
                     {people.map(emp => {
                         const isExtra = extraIds.includes(emp.id);
+                        const empViolations = violationsByEmpId[emp.id] || [];
                         return (
                             <div key={emp.id} className="flex items-center gap-2 py-2 border-b border-gray-100">
                                 <div className="w-8 h-8 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-[10px] font-bold text-gray-600 shrink-0">
@@ -659,6 +675,16 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
                                             <span className="text-gray-400">{crew ? crew.name : 'бригада'}</span>
                                         )}
                                     </div>
+                                    {empViolations.length > 0 && (
+                                        <div
+                                            className="text-[10px] text-orange-600 flex items-center gap-1 mt-0.5 cursor-pointer hover:underline"
+                                            title={empViolations.map(w => w.message).join('\n')}
+                                            onClick={() => onOpenEmployee(emp.id)}
+                                        >
+                                            <i className="fa-solid fa-triangle-exclamation text-[9px]"></i>
+                                            нарушение отдыха ({empViolations.length})
+                                        </div>
+                                    )}
                                 </div>
                                 <Select
                                     className="w-[120px] text-xs"
@@ -773,7 +799,7 @@ function ShiftDetailsPanel({line, dayIdx, month, cellData, shiftType, shifts, br
 // ─────────────────────────────────────────────
 // Панель: подробности сотрудника
 // ─────────────────────────────────────────────
-function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
+function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, violations = [], busy,
                                   onClose, onMoveCrew}) {
     const [newCrewId, setNewCrewId] = useState(null);
     const [fromDate, setFromDate] = useState('');
@@ -831,9 +857,26 @@ function EmployeeDetailsPanel({employee, month, brigades, planRow, shifts, busy,
                     </div>
                     <div className="border border-gray-200 rounded-lg p-2 text-center">
                         <div className="text-[10px] text-gray-500">Нарушения отдыха</div>
-                        <div className="text-lg font-bold">0</div>
+                        <div className={`text-lg font-bold ${violations.length ? 'text-orange-600' : 'text-gray-800'}`}>
+                            {violations.length}
+                        </div>
                     </div>
                 </div>
+
+                <div className="mt-4 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Нарушения отдыха</div>
+                {violations.length === 0 ? (
+                    <div className="mt-1.5 text-sm text-gray-600">Нарушений нет.</div>
+                ) : (
+                    <div className="mt-1.5">
+                        {violations.map((w, i) => (
+                            <div key={i}
+                                 className="mt-1.5 px-3 py-2 rounded bg-orange-50 border border-orange-200 text-orange-800 text-[12px]"
+                                 title={w.date ? `Дата нарушения: ${moment(w.date).format('DD.MM.YYYY')}` : undefined}>
+                                {w.message}
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 <div className="mt-5 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">Бригада</div>
                 <div className="mt-1.5 text-sm">
@@ -960,6 +1003,14 @@ function EmployeePlanningPage() {
     });
 
     const warningShiftIds = new Set(warningsList.map(w => w.crewShiftId).filter(Boolean));
+
+    // Нарушения отдыха по сотрудникам (для подсветки и карточек)
+    const violationsByEmpId = {};
+    warningsList.forEach(w => {
+        if (w.employeeId) {
+            (violationsByEmpId[w.employeeId] = violationsByEmpId[w.employeeId] || []).push(w);
+        }
+    });
 
     useEffect(() => {
         loadSchedule();
@@ -1120,6 +1171,16 @@ function EmployeePlanningPage() {
     const selectedEmployee = selectedEmployeeId
         ? allEmployees.find(e => e.id === selectedEmployeeId)
         : null;
+
+    // Нарушения отдыха конкретного сотрудника
+    const employeeViolations = selectedEmployee
+        ? warningsList.filter(w => w.employeeId === selectedEmployee.id)
+        : [];
+
+    // Нарушения отдыха выбранной смены
+    const selectedShiftViolations = selectedShiftLineCell
+        ? warningsList.filter(w => w.crewShiftId === selectedShiftLineCell.id)
+        : [];
 
     // ── Свободные сотрудники на день/смену (для «Заменить», «Добавить») ──
     const getAvailableEmployees = (dayIdx, type, excludeId) => allEmployees.filter(e => {
@@ -1517,6 +1578,7 @@ function EmployeePlanningPage() {
                     </tr>
                     {crew.employees.map(emp => {
                         const row = planByEmp[emp.id] || [];
+                        const empViolations = violationsByEmpId[emp.id] || [];
                         const shiftCount = row.filter(v => v === 'DAY' || v === 'NIGHT').length;
                         const empHours = row.reduce((sum, v) => sum + (hoursByType[v] || 0), 0);
                         return (
@@ -1526,7 +1588,13 @@ function EmployeePlanningPage() {
                                     className={`sticky left-0 z-20 px-2 py-1 border-r border-b border-gray-200 text-left cursor-pointer transition-colors
                                         ${selectedEmployeeId === emp.id ? 'bg-blue-50' : 'bg-white hover:bg-gray-50'}`}
                                 >
-                                    <div className="text-[13px] font-medium text-gray-800 truncate w-full"><span className="text-blue-800">{emp.id}</span> {emp.fullName}</div>
+                                    <div className="text-[13px] font-medium text-gray-800 truncate w-full">
+                                        <span className="text-blue-800">{emp.id}</span> {emp.fullName}
+                                        {empViolations.length > 0 && (
+                                            <i className="fa-solid fa-triangle-exclamation text-[10px] text-orange-500 ml-1"
+                                               title={empViolations.map(w => w.message).join('\n')}></i>
+                                        )}
+                                    </div>
                                     <div className="text-[12px] text-gray-500">{shiftCount} {shiftPlural(shiftCount)} · {empHours} ч</div>
                                 </td>
                                 {Array.from({length: daysInMonth}).map((_, dayIdx) => {
@@ -1687,6 +1755,8 @@ function EmployeePlanningPage() {
                                 shifts={shifts}
                                 brigades={brigades}
                                 employeesById={employeesById}
+                                violationsByEmpId={violationsByEmpId}
+                                violations={selectedShiftViolations}
                                 available={getAvailableEmployees(selectedShift.dayIdx, selectedShift.type)}
                                 busy={loading.isLoading}
                                 onClose={() => setSelectedShift(null)}
@@ -1715,6 +1785,7 @@ function EmployeePlanningPage() {
                                 brigades={brigades}
                                 planRow={planByEmp[selectedEmployee.id]}
                                 shifts={shifts}
+                                violations={employeeViolations}
                                 busy={loading.isLoading}
                                 onClose={() => setSelectedEmployeeId(null)}
                                 onMoveCrew={handleMoveCrew}
