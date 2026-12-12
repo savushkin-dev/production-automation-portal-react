@@ -92,9 +92,9 @@ const SHIFT_TYPE_STYLES = {
     'Б': {code: 'Б', color: 'bg-rose-50 text-rose-600 border-rose-200', dot: 'bg-rose-400'},
     'ОТ': {code: 'ОТ', color: 'bg-yellow-50 text-yellow-700 border-yellow-200', dot: 'bg-yellow-400'},
     'О': {code: 'О', color: 'bg-sky-100 text-sky-700 border-sky-200', dot: 'bg-sky-400'},
-    'А': {code: 'А', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
-    'ож': {code: 'ож', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
-    'ПР': {code: 'ПР', color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
+    'А': {code: 'А', color: 'bg-gray-200 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
+    'ож': {code: 'ож', color: 'bg-gray-200 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
+    'ПР': {code: 'ПР', color: 'bg-gray-200 text-gray-500 border-gray-200', dot: 'bg-gray-400'},
 };
 
 const SHIFT_ICONS = {
@@ -266,13 +266,15 @@ function ShiftCell({cellData, shiftType, showPeople, employeesById, selected, vi
 // ─────────────────────────────────────────────
 // Ячейка сотрудника (вид «по сотрудникам»)
 // participation: {shiftId, type, status} | undefined
+// crewName, hours — бригада и часы за день (для смен)
 // ─────────────────────────────────────────────
-function EmployeeDayCell({code, shiftTypes, participation, selected, violation, onClick, onContextMenu}) {
+function EmployeeDayCell({code, shiftTypes, participation, crewName, hours, selected, violation, onClick, onContextMenu}) {
     let label, color, dashed = false;
+    const isRemoved = participation && participation.status === 'removed';
 
-    if (participation && participation.status === 'removed') {
+    if (isRemoved) {
         label = participation.type === 'DAY' ? 'Д' : participation.type === 'NIGHT' ? 'Н' : 'В';
-        color = 'bg-rose-50 text-rose-600 border-rose-300';
+        color = 'bg-amber-50 text-amber-600 border-amber-300';
     } else if (code === 'DAY') {
         label = 'Д';
         color = SHIFT_TYPE_STYLES.DAY.color;
@@ -290,22 +292,37 @@ function EmployeeDayCell({code, shiftTypes, participation, selected, violation, 
 
     if (participation && participation.status === 'extra') dashed = true;
 
+    const isShiftDay = (code === 'DAY' || code === 'NIGHT' || isRemoved);
+
     return (
         <button
             onClick={onClick}
             onContextMenu={onContextMenu}
-            className={`relative w-full h-[26px] rounded border text-[11px] font-semibold flex items-center justify-center transition-colors ${color}
+            className={`relative w-full h-[38px] rounded border px-0.5 flex flex-col items-center justify-center leading-tight transition-colors ${color}
                 ${dashed ? 'border-2 border-dashed border-teal-400' : ''}
                 ${violation ? 'border-2 border-orange-400 ring-1 ring-orange-300' : ''}
                 ${selected && !violation && !dashed ? 'ring-2 ring-blue-500' : ''}`}
+            title={isShiftDay
+                ? `${typeLabel(isRemoved ? participation.type : code)}${crewName ? ` · ${crewName}` : ''} · ${hours || 0} ч${isRemoved ? ' · снят со смены' : ''}`
+                : undefined}
         >
             {violation && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-400"></span>}
-            {participation && participation.status === 'removed' &&
-                <i className="absolute -bottom-0.5 -right-0.5 fa-solid fa-user-minus text-[7px] text-rose-500 bg-white rounded-full"></i>}
-            <span className={participation && participation.status === 'removed' ? 'line-through decoration-2' : ''}>{label}</span>
+            {/*{isRemoved &&*/}
+            {/*    <i className="absolute -bottom-0.5 -right-0.5 fa-solid fa-user-minus text-[7px] text-rose-500 bg-white rounded-full"></i>}*/}
+            {isShiftDay ? (
+                <>
+                    <span className={`text-[11px] font-semibold ${isRemoved ? 'line-through decoration-2' : ''}`}>{label}</span>
+                    <span className="w-full text-[9px] font-medium truncate">{crewName || '—'}</span>
+                    <span className="w-full text-[9px] text-gray-500">{hours || 0} ч</span>
+                </>
+            ) : (
+                <span className={`text-[11px] font-semibold`}>{label}</span>
+            )}
         </button>
     );
 }
+
+
 
 // ─────────────────────────────────────────────
 // Модалка: поставить бригаду на пустой слот
@@ -931,6 +948,17 @@ function EmployeePlanningPage() {
         hoursByType[s.type] = s.hours || 0;
     });
 
+    // Смена по id → бригада (для подписей в виде «по сотрудникам»)
+    const crewNameByShiftId = {};
+    lines.forEach(l => {
+        (planByLine[l.id] || []).forEach(dayData => {
+            ['DAY', 'NIGHT'].forEach(t => {
+                const c = dayData?.[t];
+                if (c) crewNameByShiftId[c.id] = c.crewName;
+            });
+        });
+    });
+
     const warningShiftIds = new Set(warningsList.map(w => w.crewShiftId).filter(Boolean));
 
     useEffect(() => {
@@ -1464,7 +1492,7 @@ function EmployeePlanningPage() {
                         && activeWarning.date && Number(activeWarning.date.slice(-2)) - 1 === i;
                     return (
                         <th key={i}
-                            className={`p-1 border-r border-b border-gray-300 text-[13px] font-medium min-w-[32px] w-[32px]
+                            className={`p-1 border-r border-b border-gray-300 text-[13px] font-medium min-w-[52px] w-[52px]
                                 ${isCursorCol ? 'bg-orange-50 text-orange-600' : isWeekend ? 'text-rose-400 bg-white' : 'text-gray-500 bg-white'}`}>
                             {String(i + 1).padStart(2, '0')}
                             <div className="text-[11px]">{WEEKDAYS_SHORT[date.getDay()]}</div>
@@ -1502,17 +1530,20 @@ function EmployeePlanningPage() {
                                     <div className="text-[12px] text-gray-500">{shiftCount} {shiftPlural(shiftCount)} · {empHours} ч</div>
                                 </td>
                                 {Array.from({length: daysInMonth}).map((_, dayIdx) => {
+                                    const dayCode = row[dayIdx] || '';
                                     const part = employeeShiftIndex[emp.id]?.[dayIdx];
                                     const cellViolation = !!(
                                         (part && warningShiftIds.has(part.shiftId))
                                         || (activeViolationCell && activeViolationCell.empId === emp.id && activeViolationCell.dayIdx === dayIdx)
                                     );
                                     return (
-                                        <td key={dayIdx} className="p-[1px] border-b border-gray-100 min-w-[32px] w-[32px]">
+                                        <td key={dayIdx} className="p-[1px] border-b border-gray-100 min-w-[52px] w-[52px]">
                                             <EmployeeDayCell
-                                                code={row[dayIdx] || ''}
+                                                code={dayCode}
                                                 shiftTypes={shiftTypes}
                                                 participation={part}
+                                                crewName={part ? crewNameByShiftId[part.shiftId] : undefined}
+                                                hours={part ? hoursByType[part.type] : undefined}
                                                 selected={selectedEmployeeId === emp.id}
                                                 violation={cellViolation}
                                                 onClick={() => handleCellClick(emp, dayIdx)}
@@ -1521,6 +1552,7 @@ function EmployeePlanningPage() {
                                         </td>
                                     );
                                 })}
+
                             </tr>
                         );
                     })}
